@@ -17,3 +17,15 @@ export function splitQuote(content, quote) {
   return index < 0 ? [content, "", ""] :
     [content.slice(0, index), quote, content.slice(index + quote.length)];
 }
+
+// New recall answers put one statement per paragraph. Older transcripts and
+// exact quotes keep the original single source list, even with blank lines.
+export function statementGroups(answer, sources) {
+  if (!sources.length || !answer) return null;
+  const groups = answer.split("\n\n").map(text => ({ text, sources: [] }));
+  for (const ref of sources) {
+    if (!ref.evidence_id || !Number.isInteger(ref.claim_index) || !groups[ref.claim_index]) return null;
+    groups[ref.claim_index].sources.push(ref);
+  }
+  return groups.every(g => g.text && g.sources.length) ? groups : null;
+}

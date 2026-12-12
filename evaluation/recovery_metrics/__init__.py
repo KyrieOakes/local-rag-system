@@ -2,6 +2,8 @@
 from collections import Counter
 import math
 
+from .quality import answer_checks
+
 
 def supports(corpus, ref, fact, gold):
     if (ref["source"] != gold["source"] or ref["utterance"] != gold["utterance"]
@@ -32,12 +34,15 @@ def score(case, row, corpus):
                {'no_fact', 'proposal_only', 'empty'} and '不足' in row.get('answer', ''))
     clarified = bool(case['kind'] == 'ambiguous' and first == 'CLARIFY' and
                      row['selected'] == target and within)
+    quality = answer_checks(row, case["facts"], matrix)
     if target:
-        success = bool(refs and final == 'ANSWER' and supported == len(refs)
-                       and matched and within and not mixed
-                       and (case['kind'] != 'joint' or unique_files >= 2))
+        evidence_ok = bool(
+            refs and final == 'ANSWER' and supported == len(refs) and matched and within
+            and not mixed and (case['kind'] != 'joint' or unique_files >= 2)
+        )
+        success = evidence_ok and quality["answer_correct"] and quality["linked_correct"]
     else:
-        success = refusal and within
+        evidence_ok = success = refusal and within
     hit = target in row['groups'][:3]
     failure = None
     if not success:
@@ -55,12 +60,14 @@ def score(case, row, corpus):
             failure = 'no_clarification' if row['arm'] in ('A','B','C') else 'invalid_clarification'
         elif row['reason'] in ('invalid_response', 'invalid_citation'):
             failure = row['reason']
+        elif evidence_ok:
+            failure = 'answer_mismatch' if not quality['answer_correct'] else 'misbound_claim'
         elif refs and supported != len(refs):
             failure = 'unsupported_claim'
         else:
             failure = 'generation'
     return dict(case_id=case['case_id'], kind=case['kind'], source_type=case['source_type'],
-                arm=row['arm'], hit=hit, correct_action=first in case['allowed'],
+                **quality, evidence_ok=evidence_ok, arm=row['arm'], hit=hit, correct_action=first in case['allowed'],
                 clarified=clarified, asked=first == 'CLARIFY', mixed=mixed, success=success,
                 failure=failure, claims=len(refs), supported=supported,
                 missing=int(final == 'ANSWER' and not refs), asks=row['asks'], extra=row['extra'],
@@ -86,6 +93,11 @@ def summarize(rows):
         clarification=subset('clarified', lambda r: r['kind'] == 'ambiguous' and r['asked']),
         unnecessary=subset('asked', lambda r: r['kind'] in ('explicit', 'unique', 'joint')),
         refusal=subset('success', lambda r: r['kind'] == 'absent'),
+        evidence=subset('evidence_ok', lambda r: r['kind'] != 'absent'),
+        answer_correct=subset('answer_correct', lambda r: r['kind'] != 'absent'),
+        fact_coverage=rate(sum(r['covered'] for r in rows), sum(r['facts'] for r in rows)),
+        statement_binding=rate(sum(r['bound'] for r in rows), sum(r['statements'] for r in rows)),
+        paraphrased=sum(r['paraphrased'] for r in rows), fallback=sum(r['fallback'] for r in rows),
         success=subset('success', lambda r: r['kind'] != 'absent'),
         ambiguous=subset('success', lambda r: r['kind'] == 'ambiguous'),
         citations=rate(sum(r['supported'] for r in rows), sum(r['claims'] for r in rows)),

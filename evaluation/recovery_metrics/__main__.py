@@ -12,7 +12,10 @@ def report(root: Path, run: str):
     corpus = {p.relative_to(root/'corpus').as_posix(): p.read_text()
               for p in (root/'corpus').rglob('*.md')}
     rows = []
-    arms = ['A','B','C','D','E','E+']
+    full = ['A','B','C','D','E','E+']
+    arms = json.loads((folder/'config.json').read_text()).get('arms', full)
+    if arms not in (full, ['E+']):
+        raise ValueError('Unexpected arm selection')
     for case in cases:
         raw = json.loads((folder/(case['case_id']+'.json')).read_text())
         if [r['arm'] for r in raw] != arms or any(r['case_id'] != case['case_id'] for r in raw):
@@ -29,8 +32,8 @@ def report(root: Path, run: str):
     for left, right in zip(arms, arms[1:]):
         pairs[left+'→'+right] = {c['case_id']:flags[c['case_id'],right] for c in cases
                                 if flags[c['case_id'],left] != flags[c['case_id'],right]}
-    data = dict(results=results, pairs=pairs, rows=rows)
-    (folder/'metrics.json').write_text(json.dumps(data, indent=2, ensure_ascii=False))
+    data = dict(metric_version="answer-v2", results=results, pairs=pairs, rows=rows)
+    (folder/'metrics-v2.json').write_text(json.dumps(data, indent=2, ensure_ascii=False))
     return results
 
 
@@ -43,5 +46,5 @@ if __name__ == '__main__':
         for arm, groups in summary.items():
             data = groups['all']
             print(split, arm, ' '.join(f"{data[k]['n']}/{data[k]['d']}" for k in
-                ['recall','action','clarification','unnecessary','refusal','success','ambiguous','citations']),
+                ['recall','action','clarification','unnecessary','refusal','evidence','answer_correct','fact_coverage','statement_binding','success','ambiguous','citations']),
                 data['first'], data['total'], data['rerank'], data['failures'])

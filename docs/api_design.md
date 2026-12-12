@@ -431,3 +431,26 @@ data: {}
 - clarification 提供 session_id、revision、question、remaining_clarifications 和 options。每个选项包含 option_id、group_id、label、evidence。evidence 含 evidence_id、source、content 和可用的 utterance、page、chunk_index。会议发言编号与转录标题一致，页码和片段下标从零开始。
 - `GET /conversations/{id}` 只在当前待确认的助手消息上返回 clarification。追问依据来自选项，最终依据来自 sources。后者新增可选 quote、group_id、utterance、evidence_id，quote 是 content 的连续子串。旧消息仍可按文件名渲染。
 - 前端以中文显示步骤、进度和错误，保留模型标识、文件名和用户原文。当前标签页仅保存待确认的会话 ID，刷新后向服务端恢复选项。任务完成或新建会话后清除该引用。
+
+### 回答与引用的对应关系
+
+启用主动澄清后，`ANSWER` 可以返回一到三段简短正文。每段由一个或多个原句支持。以下是一次请求和响应的部分字段，示例使用模拟文档。
+
+```json
+{"question":"我记得上次讨论过接口改造，最终采用什么方案，谁验收？"}
+```
+
+```json
+{
+  "action":"ANSWER",
+  "answer":"接口改造采用异步队列。\n\n验收负责人是林青。",
+  "sources":[
+    {"claim_index":0,"source":"纪要.md","content":"接口改造最终采用异步队列。","quote":"最终采用异步队列","evidence_id":"a","group_id":"project-1"},
+    {"claim_index":1,"source":"验收.md","content":"验收负责人是林青，已完成交接。","quote":"验收负责人是林青","evidence_id":"b","group_id":"project-1"}
+  ]
+}
+```
+
+`claim_index` 是按空行分段后从 0 开始的序号。多条来源可以指向同一段。同一规则适用于同步响应、流式 `sources` 和会话记录。客户端先拼接全部 token，再根据序号展示引用。明确索取原话、改写降级或旧记录可能没有序号，仍按列表显示所有依据。常规 RAG 响应无需提供该字段。
+
+模型选中的原句须为送入本次判断的连续文本。编号越界、跨组或引用不实会停止回答。原文可信但改写有风险时，仅呈现已核验的引文。正文包含原文未提及的数字或颠倒否定关系时可能触发此回退。字面规则无法覆盖所有语义变化。

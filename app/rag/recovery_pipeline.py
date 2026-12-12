@@ -63,7 +63,10 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
             return Outcome(task, result, task.pending.question, (), actions + ["CLARIFY"])
     if decision.action == "ANSWER":
         task.status = "COMPLETED"
-        answer = "\n\n".join(f"「{c.quote}」" for c in decision.citations)
+        if decision.statements:
+            answer = "\n\n".join(decision.statements)
+        else:
+            answer = "\n\n".join(f"「{c.quote}」" for c in decision.citations)
         return Outcome(task, result, answer, decision.citations, actions + ["ANSWER"])
     task.status = "INSUFFICIENT"
     answer = "现有原文不足以确认你问的事实。可以补充当时讨论的业务、时间或关键词。"

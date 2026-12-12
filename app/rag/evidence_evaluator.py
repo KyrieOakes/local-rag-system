@@ -1,5 +1,5 @@
 """Constrain decisions to quoted spans that actually reached the model."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 import logging
 import re
@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.llm.local_llm import get_llm
+from app.rag.answer_guard import DECIDED, NEGATED, PROVISIONAL, supported_text
 from app.rag.context_manager import count_tokens
 from app.rag.prompt import EVIDENCE_PROMPT
 from app.schemas.clarification import CandidateEvidence, RecoveryResult
@@ -17,11 +18,19 @@ from app.schemas.clarification import CandidateEvidence, RecoveryResult
 logger = logging.getLogger(__name__)
 
 
-class Verdict(BaseModel):
+class Excerpts(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
+    refs: list[int] = Field(default_factory=list, max_length=3)
+    quotes: list[str] = Field(default_factory=list, max_length=3)
+
+
+class Claim(Excerpts):
+    text: str = ""
+
+
+class Verdict(Excerpts):
     action: Literal["ANSWER", "CLARIFY", "RETRIEVE_MORE", "INSUFFICIENT"]
-    refs: list[int] = Field(max_length=3)
-    quotes: list[str] = Field(max_length=3)
+    claims: list[Claim] = Field(default_factory=list, max_length=3)
 
 
 @dataclass(frozen=True)
@@ -29,6 +38,7 @@ class Citation:
     group_id: str
     evidence: CandidateEvidence
     quote: str
+    claim_index: int | None = None
 
 
 @dataclass(frozen=True)
@@ -36,6 +46,7 @@ class Decision:
     action: str
     citations: tuple[Citation, ...] = ()
     reason: str = ""
+    statements: tuple[str, ...] = ()
 
 
 def model_judge(payload: str) -> str:
@@ -52,8 +63,15 @@ def _verified_quote(text: str, quote: str) -> bool:
     if not 2 <= len(quote) <= 160 or quote not in text:
         return False
     # Refuse a span that silently drops a nearby negation.
-    prefix = text[:text.index(quote)]
-    return not re.search(r"(?:并未|不|未|取消|没有|并非|否决了?)\s*$", prefix)
+    prefix, _, suffix = text.partition(quote)
+    if re.search(r"(?:并未|不|未|取消|没有|并非|否决了?)\s*$", prefix):
+        return False
+    # A clipped object can otherwise hide "建议采用…" or "…尚未获批".
+    before = re.split(r"[，。；！？,;!?\n]", prefix)[-1][-14:]
+    after = re.split(r"[，。；！？,;!?\n]", suffix)[0][:12]
+    if NEGATED.search(before) or re.match(r"(?:暂时|仍然|仍)?(?:未获批|未通过|被否决|尚未确定)", after):
+        return False
+    return not PROVISIONAL.search(before) or bool(PROVISIONAL.search(quote))
 
 
 def evaluate(result: RecoveryResult, judge=model_judge) -> Decision:
@@ -87,26 +105,47 @@ def evaluate(result: RecoveryResult, judge=model_judge) -> Decision:
     except Exception as exc:
         logger.warning("Evidence decision unavailable (%s)", type(exc).__name__)
         return Decision("INSUFFICIENT", reason="invalid_response")
+    return _validate(verdict, index, query.original_query, query.known_clues)
+
+
+def _validate(verdict: Verdict, index: dict, question: str, clues: list[str]) -> Decision:
     invalid = Decision("INSUFFICIENT", reason="invalid_citation")
+    if verdict.claims and (verdict.action != "ANSWER" or verdict.refs or verdict.quotes):
+        return invalid
     if verdict.action in ("INSUFFICIENT", "RETRIEVE_MORE"):
         return invalid if verdict.refs or verdict.quotes else Decision(verdict.action, reason="no_fact")
-    if not verdict.refs or len(set(verdict.refs)) != len(verdict.quotes) or len(verdict.refs) != len(verdict.quotes):
-        return invalid
+    # Flat references are reserved for clarification and legacy extractive answers.
+    parts = verdict.claims or [verdict]
     refs = []
-    for key, quote in zip(verdict.refs, verdict.quotes):
-        if key not in index or not _verified_quote(index[key][1].content, quote):
+    for i, part in enumerate(parts):
+        if (not part.refs or len(set(part.refs)) != len(part.refs)
+                or len(part.refs) != len(part.quotes)):
             return invalid
-        refs.append(Citation(*index[key], quote))
-    groups = {r.group_id for r in refs}
-    if verdict.action == "ANSWER":
-        if len(groups) != 1:
-            return invalid
-        if re.search("最终|最后|决定|定了|敲定|批准", query.original_query):
-            if any(re.search("提议|建议|待定|拟定|暂未|未批准|尚未|未通过|计划中", r.quote)
-                   or (re.search("提议|建议|待定|暂未|尚未|未通过|未批准", r.evidence.content)
-                       and not re.search("最终|已通过|已批准|敲定|确认采用", r.quote)) for r in refs):
-                return Decision("INSUFFICIENT", reason="proposal_only")
-    elif (len(groups) != len(refs) or len(groups) < 2 or
-          len(set(verdict.quotes)) != len(refs) or any(len(q) > 24 for q in verdict.quotes)):
+        for key, quote in zip(part.refs, part.quotes):
+            if key not in index or not _verified_quote(index[key][1].content, quote):
+                return invalid
+            refs.append(Citation(*index[key], quote, i if verdict.claims else None))
+    if len(refs) > 3:
         return invalid
-    return Decision(verdict.action, tuple(refs), reason="verified_spans")
+    groups = {r.group_id for r in refs}
+    if verdict.action == "CLARIFY":
+        if (len(groups) != len(refs) or len(groups) < 2
+                or len(set(verdict.quotes)) != len(refs) or any(len(q) > 24 for q in verdict.quotes)):
+            return invalid
+        return Decision("CLARIFY", tuple(refs), "verified_spans")
+    if len(groups) != 1:
+        return invalid
+    if re.search("最终|最后.{0,6}(?:选|采用|决定|怎么处理|确定)|决定|定了|敲定|批准", question):
+        if any(PROVISIONAL.search(r.quote) or
+               (PROVISIONAL.search(r.evidence.content) and not DECIDED.search(r.quote)) for r in refs):
+            return Decision("INSUFFICIENT", reason="proposal_only")
+    # An extractive answer is displayed as a list of quotes without statement links.
+    excerpts = tuple(replace(r, claim_index=None) for r in refs)
+    if re.search("原话|逐字|原文怎么|原文是|照原文|直接引用", question):
+        return Decision("ANSWER", excerpts, "requested_quote")
+    topic = " ".join([question, *clues])
+    texts = tuple(c.text.strip() for c in verdict.claims)
+    if (texts and len(set(texts)) == len(texts)
+            and all(supported_text(t, c.quotes, topic) for t, c in zip(texts, verdict.claims))):
+        return Decision("ANSWER", tuple(refs), "grounded_answer", texts)
+    return Decision("ANSWER", excerpts, "quote_fallback")

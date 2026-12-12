@@ -285,7 +285,7 @@ def _commit_recovery(outcome, cid, turn_id, question):
     sources = [
         SourceChunk(content=c.evidence.content, source=c.evidence.source,
                     group_id=c.group_id, evidence_id=c.evidence.evidence_id,
-                    quote=c.quote, utterance=c.evidence.utterance, page=c.evidence.page,
+                    claim_index=c.claim_index, quote=c.quote, utterance=c.evidence.utterance, page=c.evidence.page,
                     chunk_index=c.evidence.chunk_index)
         for c in outcome.citations
     ]

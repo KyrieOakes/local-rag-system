@@ -453,6 +453,7 @@ textarea {
 .progress small { display: block; font-size: 12px; }
 .prose { line-height: 1.85; font-size: 16px; overflow-wrap: anywhere; }
 .prose :is(p, ul, ol, pre, blockquote, h1, h2, h3) { margin: .65em 0; }
+.statement + .statement { margin-top: 22px; }
 .prose .verbatim { white-space: pre-wrap; }
 .prose :is(ul,ol) { padding-left: 1.55em; }
 .prose :is(h1,h2,h3) { color: var(--ink); font-size: 1.12em; text-indent: 0; }

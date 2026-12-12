@@ -155,3 +155,21 @@ class SessionTests(unittest.TestCase):
         self.assertIn('error', events)
         self.assertNotIn('clarification', events)
         self.assertNotIn('done', events)
+
+    def test_statement_and_citation_survive_sync_stream_and_history(self):
+        self.model.return_value.invoke.return_value.content = json.dumps({
+            "action": "ANSWER", "claims": [
+                {"text": "支付接口使用缓存。", "refs": [1], "quotes": ["支付接口使用缓存"]}
+            ]})
+        sync = service.query_rag("接口慢怎么处理", conversation_id="one")
+        self.assertEqual(sync.answer, "支付接口使用缓存。")
+        self.assertEqual(sync.sources[0].claim_index, 0)
+        self.assertEqual(sync.sources[0].quote, "支付接口使用缓存")
+        stream = asyncio.run(self.events("two"))
+        self.assertEqual(stream["sources"], [r.model_dump() for r in sync.sources])
+        self.assertEqual(stream["done"]["action"], "ANSWER")
+        self.assertEqual(self.model.return_value.invoke.call_count, 2)
+        for cid in ("one", "two"):
+            last = self.store.get_conversation(cid)["messages"][-1]
+            self.assertEqual(last["content"], sync.answer)
+            self.assertEqual(last["sources"], stream["sources"])

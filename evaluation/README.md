@@ -296,3 +296,21 @@ python -m evaluation.recovery_metrics --run rerun1
 标注为每行一个 JSON，含 case_id（划分名加十进制序号）、split、source_type、kind、question、allowed、target、distractor、clue、facts、evidence、refusal。target 是真实组或 null。clue 是允许用户给出的区分短语。facts 中每个事实对应 evidence 中一个位置，字段为 source（语料目录内相对路径）、start、end（字符区间，左闭右开）、utterance（会议发言号或 null）。类型与数量由 runner 的 COUNTS 固定。缺索引、内容哈希变化、跨集重名目录或不匹配标注会停止运行。开发集可指定 `--routes data/processed/vcsum/recovery/dev/routes.jsonl` 复用本机首轮路由，输入问题和改写必须吻合。
 
 每个运行目录保留 config.json、按题编号命名的六组原始结果和 metrics.json。后者含逐题失败原因、指标分母、分来源统计、相邻组配对变化。路由失败留在分母，分母为零时比例为 null。v1 之后修改代码或更换模型需选新 --run。不同运行不要混合计分。
+
+### 阶段 7 的正文和引用对照
+
+保留原有 v1 目录，重新评分写入各运行目录下的 `metrics-v2.json`。仅比较启用全部回忆策略的 E+ 时，用以下命令省去其他五组。首次运行需准备好上文约定的本机语料、索引和开发路由。新实验请另取运行名。
+
+```bash
+conda activate localrag
+export HF_HUB_OFFLINE=1 NO_PROXY=127.0.0.1,localhost LLM_PROVIDER=local EVIDENCE_OUTPUT_TOKENS=768
+export QDRANT_COLLECTION=memory_eval_zh_dev_v1
+python -m evaluation.run_recovery_eval dev --production-only --run grounded7b --routes data/processed/vcsum/recovery/dev/routes.jsonl
+export QDRANT_COLLECTION=memory_eval_zh_test_v1
+python -m evaluation.run_recovery_eval test --production-only --run grounded7b
+python -m evaluation.recovery_metrics --run v1
+python -m evaluation.recovery_metrics --run grounded7b
+python -m evaluation.review_recovery_answers v1 grounded7b
+```
+
+最后一项是独立的本机模型复核，按题号打散版本顺序，仅处理双方都有回答的 E+ 题。每次提交同一问题的两条答案及各自的引文。输出保存在候选版本的 `review/` 下，含版本顺序、输入指纹、评审模型和评分，可断点继续。来源不同或输入指纹改变时停止。它受同模型偏好影响，不能等同于人工验收。人工抽查应覆盖时间改写、否定、提议、人物归属和多条结论，并单独记录结论是否超出证据。评分口径见[回答质量对照](../docs/grounded-answer-evaluation.md)。

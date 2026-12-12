@@ -11,9 +11,9 @@ from app.rag.recovery_pipeline import resolve
 from app.schemas.clarification import RecoveryQuery, RecoveryTask
 
 
-def sample(*texts):
+def sample(*texts, clue='接口'):
     q = RecoveryQuery(original_query="好像去年接口慢最后怎么处理的", target="怎么处理",
-                      known_clues=["接口"], uncertain_clues=["去年"], exclusions=[])
+                      known_clues=[clue], uncertain_clues=["去年"], exclusions=[])
     task = RecoveryTask(session_id="test", collection="c", query=q)
     hits = [(Document(page_content=t, metadata=dict(group_id=str(i), source=f"p{i}.md")), 1)
             for i, t in enumerate(texts)]
@@ -87,3 +87,76 @@ class EvidenceTests(unittest.TestCase):
         self.task.selected_group = '1'
         out = resolve(self.task, self.result, None, decide=judge("ANSWER", [1], ["分批查询"]))
         self.assertEqual([c.group_id for c in out.citations], ['1'])
+
+    def answer(self, text, quote, question="接口采用什么方案", claim=None):
+        task, result = sample(text, clue=quote[:2] if quote in text else text[:2])
+        task.query.original_query = question
+        result.query.original_query = question
+        verdict = {"action": "ANSWER", "claims": [dict(text=claim, refs=[1], quotes=[quote])]}
+        return resolve(task, result, None, decide=lambda r: evaluate(r, lambda _: json.dumps(verdict)))
+
+    def test_plain_answer_keeps_verbatim_quote_separate(self):
+        text = "当时这个接口呢，我们采用的是缓存方案。"
+        out = self.answer(text, text, claim="接口采用的是缓存方案。")
+        self.assertEqual(out.answer, "接口采用的是缓存方案。")
+        self.assertEqual(out.citations[0].claim_index, 0)
+        self.assertEqual(out.citations[0].quote, text)
+        exact = self.answer(text, text, "会议上接口方案原话是什么？", "接口采用缓存方案。")
+        self.assertEqual(exact.answer, f"「{text}」")
+        self.assertIsNone(exact.citations[0].claim_index)
+
+    def test_unsupported_statement_falls_back_without_leaking_generated_text(self):
+        for evidence, claim in [
+            ("接口预算是30万元。", "接口预算是300万元。"),
+            ("接口将在三月上线。", "接口将在五月上线。"),
+            ("接口的负责人是陈梅。", "接口的负责人是宋明。"),
+            ("接口未采用缓存。", "采用缓存"),
+            ("建议接口三月上线，尚未决定。", "接口已经确定三月上线。"),
+            ("接口采用异步队列。", "接口采用异步队列。另有新结论。"),
+            ("接口采用缓存。", ""),
+            ("接口采用缓存。", "接口采用缓存。\n\n另一个结论"),
+        ]:
+            with self.subTest(claim=claim):
+                out = self.answer(evidence, evidence, claim=claim)
+                self.assertEqual(out.answer, f"「{evidence}」")
+                self.assertIsNone(out.citations[0].claim_index)
+
+    def test_invented_quote_and_cut_negation_never_get_extractive_fallback(self):
+        for quote in ("已采用缓存", "采用缓存"):
+            out = self.answer("接口并未采用缓存", quote, claim="接口采用缓存。")
+            self.assertEqual(out.actions, ["INSUFFICIENT"])
+            self.assertFalse(out.citations)
+
+    def test_claims_require_unambiguous_complete_binding(self):
+        first = dict(text="支付接口最终采用缓存。", refs=[1], quotes=["支付接口最终采用缓存"])
+        second = dict(text="对账接口改为分批查询。", refs=[2], quotes=["对账接口改为分批查询"])
+        for verdict in (
+            dict(action="ANSWER", claims=[first, second]),
+            dict(action="ANSWER", claims=[dict(first, refs=[])]),
+            dict(action="ANSWER", claims=[dict(first, refs=[True])]),
+            dict(action="ANSWER", claims=[dict(first, quotes=["采用别的方案"])]),
+            dict(action="ANSWER", claims=[first], refs=[1], quotes=first["quotes"]),
+            dict(action="CLARIFY", claims=[first]),
+            dict(action="RETRIEVE_MORE", claims=[first]),
+        ):
+            result = evaluate(self.result, lambda _: json.dumps(verdict))
+            self.assertEqual(result.action, "INSUFFICIENT")
+            self.assertFalse(result.citations)
+
+    def test_time_slot_fact_is_answered_without_copying_filler(self):
+        text = "会上提到，影片选择的是暑期档，方便学生观影。"
+        out = self.answer(text, text, "影片选的什么档期？", "影片选的是暑期档。")
+        self.assertEqual(out.answer, "影片选的是暑期档。")
+        self.assertEqual(out.citations[0].quote, text)
+        bad = self.answer(text, text, "影片选的什么档期？", "影片选的是春节档。")
+        self.assertEqual(bad.answer, f"「{text}」")
+
+    def test_adjacent_supported_words_need_not_share_an_original_bigram(self):
+        text = "我们希望鼓励学长能成为学生导师。"
+        out = self.answer(text, text, "想鼓励学长担任什么？", "想鼓励学长成为学生导师。")
+        self.assertEqual(out.answer, "想鼓励学长成为学生导师。")
+
+    def test_clipped_proposals_are_not_decisions(self):
+        for text in ("提议采用缓存", "未通过采用缓存", "采用缓存尚未确定"):
+            out = self.answer(text, "采用缓存", claim="接口已确定采用缓存。")
+            self.assertEqual(out.actions, ["INSUFFICIENT"])

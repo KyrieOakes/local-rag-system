@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { groupSourceTags, phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
 import { clarificationPrompt, documentTitle } from "../presentation";
+import { statementGroups } from "../clarification";
 import ClarificationCard from "./ClarificationCard";
 import EvidencePanel from "./EvidencePanel";
 import { IconButton } from "./Dialog";
@@ -64,7 +65,7 @@ function CopyButton({ text }) {
 function Sources({ sources }) {
   if (!sources.length) return null;
   if (sources.some(s => s.evidence_id)) {
-    return sources.map(source => <EvidencePanel key={source.evidence_id} evidence={source} />);
+    return sources.map((source, index) => <EvidencePanel key={source.evidence_id + "-" + index} evidence={source} />);
   }
   return groupSourceTags(sources).map(tag => (
     <details key={tag.key} className="evidence-panel">
@@ -79,18 +80,24 @@ function Sources({ sources }) {
 
 function Answer({ message, active, busy, onSelect }) {
   const { content, streaming, sources, clarification } = message;
+  const statements = statementGroups(content, sources);
   return (
     <article className="answer">
       <header><img src="/orb.svg" alt="" width="30" height="30" className={streaming ? "thinking" : ""}/>
         <strong>Local RAG</strong>
         <Progress message={message}/>
       </header>
-      {content && <div className="prose">
+      {statements ? statements.map((part, index) => (
+        <section className="statement" key={index}>
+          <p className="prose">{part.text}</p>
+          <Sources sources={part.sources}/>
+        </section>
+      )) : content && <div className="prose">
         {clarification || sources.some(s => s.evidence_id)
           ? <p className="verbatim">{active ? clarificationPrompt(content, clarification.options) : content}</p> : <ReactMarkdown skipHtml components={{ img: () => null }}>{content}</ReactMarkdown>}
       </div>}
       {active && !streaming && <ClarificationCard task={clarification} onSelect={onSelect} disabled={busy}/>}
-      <Sources sources={sources} />
+      {!statements && <Sources sources={sources} />}
       {!active && !streaming && !message.failed && <CopyButton text={content}/>}
     </article>
   );

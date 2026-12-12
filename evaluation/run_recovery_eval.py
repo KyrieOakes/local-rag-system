@@ -77,7 +77,7 @@ def route(question, frozen):
     return result, frozen['seconds']
 
 
-def experiment(case, frozen=None):
+def experiment(case, frozen=None, arms=ARMS):
     """Cache only identical calls within a case. Charge each arm full measured cost."""
     processed, route_seconds = route(case['question'], frozen)
     cache = {}
@@ -85,7 +85,7 @@ def experiment(case, frozen=None):
     if not processed.get('recovery'):
         return [dict(case_id=case['case_id'], arm=arm, actions=['ROUTING_MISS'], refs=[],
                      first=route_seconds, total=route_seconds, groups=[], reason='routing',
-                     selected=None, raw=[], rerank=[], asks=0, extra=0) for arm in ARMS]
+                     selected=None, raw=[], rerank=[], asks=0, extra=0) for arm in arms]
 
     def run(arm):
         cost = route_seconds
@@ -150,14 +150,14 @@ def experiment(case, frozen=None):
             current = (initial.model_copy(update={'query': task.query}) if arm == 'D'
                        else search(updated['rewritten_query'], task))
         refs = [dict(group=c.group_id, source=c.evidence.source, id=c.evidence.evidence_id,
-                     utterance=c.evidence.utterance, quote=c.quote) for c in out.citations]
+                     utterance=c.evidence.utterance, quote=c.quote, claim_index=c.claim_index) for c in out.citations]
         return dict(case_id=case['case_id'], arm=arm, actions=actions, refs=refs,
                     groups=[g.group_id for g in initial.candidates], raw=raw, labels=labels,
                     selected=out.task.selected_group, first=first, total=cost, rerank=stages,
                     reason=reasons[-1], asks=out.task.clarification_count, extra=out.task.extra_searches,
                     query=processed['recovery'].model_dump(), answer=out.answer)
 
-    return [run(arm) for arm in ARMS]
+    return [run(arm) for arm in arms]
 
 
 def scripted_feedback(clue, options):
@@ -172,6 +172,7 @@ def main():
     parser.add_argument('split', choices=['dev', 'test'])
     parser.add_argument('--routes', type=Path)
     parser.add_argument('--run', default='v1')
+    parser.add_argument('--production-only', action='store_true', help='Only run the E+ interactive policy')
     args = parser.parse_args()
     logging.disable(logging.INFO)
     if settings.llm_provider != 'local' or settings.qdrant_collection != f'memory_eval_zh_{args.split}_v1':
@@ -189,7 +190,10 @@ def main():
         parser.error('Use the configured cross encoder')
     if not args.run or not args.run.replace('-', '').replace('_', '').isalnum():
         parser.error('Invalid run name')
-    meta = dict(config=config, code=subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip(),
+    arms = ('E+',) if args.production_only else ARMS
+    implementation = digest([Path('app/rag', name+'.py').read_text() for name in
+                             ('evidence_evaluator', 'answer_guard', 'recovery_pipeline')])
+    meta = dict(arms=list(arms), implementation=implementation, config=config, code=subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip(),
                 runner=sha256(Path(__file__).read_bytes()).hexdigest(), dataset=data_hash,
                 prompts=digest([EVIDENCE_PROMPT, QUERY_PROCESSING_SYSTEM_PROMPT]), routes=digest(routes))
     out = root / args.run
@@ -201,7 +205,7 @@ def main():
     for case, frozen in zip(cases, routes, strict=True):
         path = out / (case['case_id']+'.json')
         if not path.exists():
-            rows = experiment(case, frozen)
+            rows = experiment(case, frozen, arms)
             tmp = path.with_suffix('.tmp')
             tmp.write_text(json.dumps(rows, ensure_ascii=False, indent=2))
             tmp.replace(path)
