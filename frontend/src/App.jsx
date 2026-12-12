@@ -79,7 +79,7 @@ export default function App() {
   const home = chat.messages.length === 0 && !chat.loading;
   const docRequest = useRef(0);
   const requestedBrief = inChat && !chat.pending && !chat.busy ? detectMode(input) : null;
-  const catalogue = useCatalogue(documents, ((home || !!requestedBrief) && inChat) || workbench);
+  const catalogue = useCatalogue(documents, inChat || workbench);
 
 
   async function refreshDocuments() {
@@ -210,7 +210,7 @@ export default function App() {
   const title = chat.conversations.find(c => c.id === chat.conversationId)?.title || chat.messages[0]?.content;
 
   return (
-    <ReadingContext.Provider value={{ prefill, documents: documents.items, label, remote: model?.provider === "cloud" }}>
+    <ReadingContext.Provider value={{ prefill, groups: catalogue.groups, documents: documents.items, label, remote: model?.provider === "cloud" }}>
     <div className={`workspace ${hidden ? "collapsed" : ""}`}>
       {!mobile && <aside inert={collapsed}>{sidebar}</aside>}
       {mobile && panel === "drawer" && <Drawer onClose={close}>{sidebar}</Drawer>}
@@ -260,7 +260,7 @@ export default function App() {
             {composer}
           </>
         )}
-        <footer className="disclaimer">回答由 AI 生成，请以原文为准</footer>
+        <footer className="disclaimer">AI 辅助回答，请以原文为准</footer>
       </main>
       {panel === "library" && <Library documents={documents} refresh={refreshDocuments}
         onClose={close} onUpload={() => open("upload")}/>}

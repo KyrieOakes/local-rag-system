@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
 import { clarificationPrompt } from "../presentation";
@@ -8,6 +8,9 @@ import CopyButton from "./CopyButton";
 import SourceReader, { SourceInvite } from "./SourceReader";
 import { IconButton } from "./Dialog";
 import Icon from "./Icon";
+import { ReadingContext } from "./readingContext";
+import { openGroup, projectForSources } from "../workspace/catalogue";
+import { openBrief } from "../workspace/brief";
 
 function elapsed(ms) {
   if (!Number.isFinite(ms)) return "";
@@ -20,10 +23,11 @@ function Progress({ message }) {
   const warning = steps.find(s => s.state === "warning" || s.state === "error");
   const current = steps.at(-1);
   const label = { rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复" };
+  const checked = steps.some(step => step.metadata?.intent === "project_lookup");
   const summary = stopped ? "已停止" : warning ? progressText(warning)
     : message.clarification?.cue ? "已对照候选原文"
     : streaming ? (current ? phaseLabel(current.phase) + "中…" : "正在处理…")
-    : label[routing] || "处理过程";
+    : checked ? "已查阅项目记录" : label[routing] || "处理过程";
   const duration = elapsed(pipelineElapsedMs(steps) ?? message.elapsed);
   if (!steps.length) return <small role="status">{summary}</small>;
   return (
@@ -43,6 +47,20 @@ function Progress({ message }) {
       </ol>
     </details>
   );
+}
+
+function ProjectActions({ sources }) {
+  const { groups } = useContext(ReadingContext);
+  const project = projectForSources(groups, sources);
+  if (!project) return null;
+  return <div className="answer-project" role="group" aria-label={project.name + "的相关操作"}>
+    <button type="button" onClick={() => openGroup(project.id)} title={project.name + " · 查看时间线"}>
+      <Icon name="timeline" size={15}/><span>{project.name}</span>时间线
+    </button>
+    <button type="button" onClick={() => openBrief(project.id, "meeting")}>
+      <Icon name="write" size={15}/>准备简报
+    </button>
+  </div>;
 }
 
 function Answer({ message, active, latest, busy, onSelect }) {
@@ -77,6 +95,7 @@ function Answer({ message, active, latest, busy, onSelect }) {
       </div>}
       {active && !streaming && <ClarificationCard task={clarification} onSelect={onSelect} disabled={busy}/>}
       {!streaming && (latest || !multiple) && <SourceInvite pages={pages} latest={latest} onOpen={() => setPage(0)}/>}
+      {latest && !streaming && !message.failed && <ProjectActions sources={sources}/>}
       {page !== null && pages[page] && <SourceReader pages={pages} index={page}
         onChange={setPage} onClose={() => setPage(null)}/>}
       {!active && !streaming && !message.failed && <CopyButton text={content}/>}

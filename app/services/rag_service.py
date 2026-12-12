@@ -47,6 +47,7 @@ from app.rag.query_logger import log_rag_query
 from app.rag.reranker import build_rerank_candidates, get_reranker
 from app.rag.retriever import retrieve_relevant_documents
 from app.schemas.rag import QueryResponse, SourceChunk
+from app.services.workspace import lookup
 
 logger = logging.getLogger(__name__)
 
@@ -252,7 +253,20 @@ def _iter_text_chunks(
         yield text[start:start + chunk_chars]
 
 
+def _local_route(question, conversation_id, feedback):
+    # Resolve a pending choice first, even if its label looks like a question.
+    resumed = resume(conversation_id, question, feedback)
+    return resumed or (lookup.route(question, conversation_id) if enabled() else None)
+
+
+def _routing_history(memory):
+    return dict(history=memory.messages, conversation_summary=memory.summary,
+                pending_history=getattr(memory, "pending_messages", []))
+
+
 def _recover(processed, top_k):
+    if "lookup" in processed:
+        return lookup.answer(processed["lookup"])
     if "outcome" in processed:
         return processed["outcome"]
     task = processed.get("task") or RecoveryTask(
@@ -353,11 +367,8 @@ def _query_rag_impl(
     # STEP 2 — Query processing + RAG routing gate
     step2_start = time.perf_counter()
     logger.info("[RAG][STEP 2] Query processing + routing 开始")
-    processed = resume(conversation_id, question, feedback) or process_query(
-        question,
-        history=routing_memory.messages,
-        conversation_summary=routing_memory.summary,
-        pending_history=getattr(routing_memory, "pending_messages", []),
+    processed = _local_route(question, conversation_id, feedback) or process_query(
+        question, **_routing_history(routing_memory),
     )
     stage_timings["routing"] = time.perf_counter() - step2_start
 
@@ -650,16 +661,10 @@ async def _query_rag_stream_impl(
     )
     routing_start = time.perf_counter()
     try:
-        resumed = None
+        local = None
         if enabled() or feedback:
-            resumed = await asyncio.to_thread(resume, conversation_id, question, feedback)
-        processed = resumed or await asyncio.to_thread(
-            process_query,
-            question,
-            history=routing_memory.messages,
-            conversation_summary=routing_memory.summary,
-            pending_history=getattr(routing_memory, "pending_messages", []),
-        )
+            local = await asyncio.to_thread(_local_route, question, conversation_id, feedback)
+        processed = local or await asyncio.to_thread(process_query, question, **_routing_history(routing_memory))
         stage_timings["routing"] = time.perf_counter() - routing_start
     except asyncio.CancelledError:
         logger.info(
@@ -712,12 +717,18 @@ async def _query_rag_stream_impl(
     yield _sse_event("routing", {"routing": routing, "conversation_id": conversation_id})
 
     if enabled() and processed.get("recovery"):
-        yield _status_event("retrieval", "running", "正在核对候选原文…")
+        checking = "lookup" in processed
+        started = time.perf_counter()
+        yield _status_event("retrieval", "running", "正在核对项目记录…" if checking else "正在核对候选原文…")
         try:
             outcome = await asyncio.to_thread(_recover, processed, top_k)
             status = {"ANSWER": "已核对回答依据", "CLARIFY": "找到多个可能的来源",
                       "INSUFFICIENT": "暂未找到足够依据", "CANCELLED": "已结束查找"}
-            yield _status_event("retrieval", "completed", status[outcome.actions[-1]])
+            if checking and outcome.citations and outcome.actions[-1] == "INSUFFICIENT":
+                status["INSUFFICIENT"] = "项目记录仍需核对"
+            yield _status_event("retrieval", "completed", status[outcome.actions[-1]],
+                                elapsed_seconds=time.perf_counter() - started,
+                                detail="按项目时间线核对，本次未调用模型" if checking else None)
             for part in _iter_text_chunks(outcome.answer):
                 yield _sse_event("token", part)
                 await asyncio.sleep(0)

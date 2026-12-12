@@ -71,6 +71,33 @@
   vertical-align: 1px;
 }
 
+.answer-project {
+  display: flex;
+  margin: 7px 0 0 -5px;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+.answer-project button {
+  font-size: 13px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  gap: 5px;
+  padding: 8px 9px;
+  min-height: 36px;
+  color: var(--blue);
+  border-radius: 10px;
+}
+.answer-project button:first-child { flex-shrink: 1; min-width: 0; }
+.answer-project button span { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
+.answer-project + .copy { margin-top: 0; }
+@media (hover: hover) {
+  .answer-project button:hover { background: var(--tint); }
+}
+@media (max-width: 600px) {
+  .answer-project button { min-height: 44px; }
+}
+
 /* Native dialog on desktop and a bottom sheet at phone widths. */
 .sheet.source-reader {
   width: min(610px, calc(100vw - 40px));

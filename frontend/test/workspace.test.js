@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchingGroups, suggestions } from "../src/workspace/catalogue.js";
+import { matchingGroups, suggestions, projectForSources } from "../src/workspace/catalogue.js";
 
 function make(id, kind = "project", question = id + "项目怎么做？") {
   return { id, kind, name: id, question, topics: ["接口", "回调"], excerpt: "这是原文。",
@@ -49,4 +49,23 @@ test("临时组合只引用本次目录中的文档，保留来源范围", () =>
   const group = id => ({ name:id, topics:[], documents:[{document_id:id, version_id:"v1"}] });
   assert.equal(customGroup([group("a")], "set-a.b"), null);
   assert.equal(customGroup([group("a"),group("b")], "set-a.b").documents.length, 2);
+});
+
+test("回答涉及同一项目的多个当前版本时可从原文直接进入工作台", () => {
+  const ref = id => ({ document_id: id, version_id: "v1", group_id: "project:甲" });
+  const project = { ...make("甲"), documents: [ref("one"), ref("two")] };
+  assert.equal(projectForSources([project], [ref("two"), ref("one")]), project);
+  assert.equal(projectForSources([project], [{...ref("one"), group_id: undefined}]), project);
+});
+
+test("跨项目、旧版本、未登记原文和无效资料不提供项目跳转", () => {
+  const source = { document_id: "a", version_id: "v1" };
+  const project = { ...make("甲"), documents: [source] };
+  const other = { ...make("乙"), documents: [{...source, document_id: "b"}] };
+  for (const entries of [[], [source, other.documents[0]], [{...source, version_id: "v0"}],
+    [{...source, group_id: "project:乙"}], [{source: "甲/a.md"}]]) {
+    assert.equal(projectForSources([project, other], entries), null);
+  }
+  assert.equal(projectForSources([{...project, kind: "meeting"}], [source]), null);
+  assert.equal(projectForSources([{...project, documents: [{...source, problem: "不可用"}]}], [source]), null);
 });

@@ -28,3 +28,13 @@ export function suggestions(groups, page, ideas = {}) {
 export function openGroup(id = "") {
   window.location.hash = "/workspace" + (id ? "/" + id : "");
 }
+
+// Offer a project handoff only if *all* references still have an active,
+// unambiguous home. A matching filename alone is not an identity.
+export function projectForSources(groups, sources) {
+  if (!groups?.length || !sources?.length || sources.some(s => !s.document_id || !s.version_id)) return null;
+  const matches = groups.filter(g => g.kind === "project" && sources.every(s =>
+    (!s.group_id || s.group_id === "project:" + g.name) && g.documents.some(d =>
+      d.document_id === s.document_id && d.version_id === s.version_id && !d.problem)));
+  return matches.length === 1 ? matches[0] : null;
+}

@@ -604,3 +604,7 @@ Host: 127.0.0.1:8001
 ## 工作台场景验收
 
 验收使用现有的 `/rag/query`、`/workspace`、`/workspace/ideas`、`/workspace/timeline`、`/workspace/read`、`/workspace/brief` 和文档读取接口。`#/evaluation` 的「V2 验收」读取构建时附带的 `workspace.json`，打开页面不会再次访问大模型。该页面只展示测试条件、检查结果、配置摘要与耗时。
+
+## 会话中的项目记录核对
+
+`POST /rag/query` 与 `POST /rag/query/stream` 的请求参数不变。开启主动澄清后，能唯一定位项目的部分中文日期与负责人问题可走 `project_lookup`。流式状态说明本次核对是否调用模型。返回 `ANSWER` 或 `INSUFFICIENT`，保留版本与原句。没有向量排名时 `recovery.ranked_chunks` 为 0，`candidates` 为空。浏览器传入的历史文字无权指定检索项目。
