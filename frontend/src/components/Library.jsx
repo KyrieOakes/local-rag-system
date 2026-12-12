@@ -1,13 +1,16 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { deleteDocument, uploadDocuments } from "../api";
 import { collectDroppedEntries, collectInputEntries, prepareUploadEntries } from "../folderUpload";
 import { documentTitle, filterByText } from "../presentation";
 import { ConfirmDelete, Dialog, IconButton, SearchField } from "./Dialog";
 import Icon from "./Icon";
 
+const DocumentPreview = lazy(() => import("./DocumentPreview"));
+
 export function Library({ documents, refresh, onClose, onUpload }) {
   const [query, setQuery] = useState("");
   const [target, setTarget] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState("");
   const { items, pending, failed } = documents;
@@ -34,38 +37,49 @@ export function Library({ documents, refresh, onClose, onUpload }) {
   }
 
   return (
-    <Dialog title="我的文档" onClose={onClose} className="library">
-      <div className="sheet-toolbar">
-        <SearchField label="搜索文档或路径" value={query} onChange={setQuery} />
-        <IconButton label="刷新文档" name="restart" disabled={pending} onClick={refresh} />
-      </div>
-      <div className="sheet-scroll">
-        {error && <p role="alert">{error}</p>}
-        {pending ? <p className="empty">正在读取文档…</p>
-          : failed ? <p className="empty">无法读取文档，请检查连接后刷新。</p>
-          : !filtered.length ? <p className="empty">{query ? "没有匹配的文档" : "上传文档后，就能在这里查看。"}</p>
-          : Array.from(groups, ([format, docs]) => (
-            <section key={format}>
-              <h3>{format.replace(/^\./, "").toUpperCase()} · {docs.length}</h3>
-              {docs.map(doc => (
-                <div className="file-row" key={doc.document_id || doc.source}>
-                  <Icon name="file" size={22}/>
-                  <span title={doc.source}>{documentTitle(doc.source)}
-                    <small>{doc.source !== documentTitle(doc.source) && doc.source + " · "}{doc.chunks ?? 0} 个片段</small>
-                  </span>
-                  <IconButton label={`删除 ${doc.source}`} name="trash" size={17} onClick={() => setTarget(doc)} />
-                </div>
-              ))}
-            </section>
-          ))}
-      </div>
-      <footer>
-        <span>{!failed && !pending && `共 ${items.length} 份文档`}</span>
-        <button className="primary" onClick={onUpload}><Icon name="upload" size={17}/>上传文档</button>
-      </footer>
-      {target && <ConfirmDelete kind="文档" title={target.source} busy={deleting}
-        onClose={() => setTarget(null)} onDelete={remove} />}
-    </Dialog>
+    <>
+      <Dialog title="我的文档" onClose={onClose} className="library">
+        <div className="sheet-toolbar">
+          <SearchField label="搜索文档或路径" value={query} onChange={setQuery} />
+          <IconButton label="刷新文档" name="restart" disabled={pending} onClick={refresh} />
+        </div>
+        <div className="sheet-scroll">
+          {error && <p role="alert">{error}</p>}
+          {pending ? <p className="empty">正在读取文档…</p>
+            : failed ? <p className="empty">无法读取文档，请检查连接后刷新。</p>
+            : !filtered.length ? <p className="empty">{query ? "没有匹配的文档" : "上传文档后，就能在这里查看。"}</p>
+            : Array.from(groups, ([format, docs]) => (
+              <section key={format}>
+                <h3>{format.replace(/^\./, "").toUpperCase()} · {docs.length}</h3>
+                {docs.map(doc => (
+                  <div className="file-row" key={doc.document_id || doc.source}>
+                    <button type="button" className="file-open" aria-haspopup="dialog"
+                      title={doc.source} aria-label={`查看原文 ${documentTitle(doc.source)}`} onClick={() => setPreview(doc)}>
+                      <Icon name="file" size={21}/>
+                      <span>{documentTitle(doc.source)}
+                        <small>{doc.source !== documentTitle(doc.source) && doc.source + " · "}{doc.chunks ?? 0} 个片段</small>
+                      </span>
+                      <span className="file-read">阅读<Icon name="right" size={14}/></span>
+                    </button>
+                    <IconButton label={`删除 ${doc.source}`} name="trash" size={17} onClick={() => setTarget(doc)} />
+                  </div>
+                ))}
+              </section>
+            ))}
+        </div>
+        <footer>
+          <span>{!failed && !pending && `共 ${items.length} 份文档`}</span>
+          <button className="primary" onClick={onUpload}><Icon name="upload" size={17}/>上传文档</button>
+        </footer>
+        {target && <ConfirmDelete kind="文档" title={target.source} busy={deleting}
+          onClose={() => setTarget(null)} onDelete={remove} />}
+      </Dialog>
+      {preview && (
+        <Suspense fallback={<Dialog title="打开文档" onClose={() => setPreview(null)}><p>正在加载阅读器…</p></Dialog>}>
+          <DocumentPreview document={preview} onClose={() => setPreview(null)}/>
+        </Suspense>
+      )}
+    </>
   );
 }
 

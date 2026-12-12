@@ -7,6 +7,7 @@
  * - uploadDocuments(entries) — 分批调用 POST /documents/upload-batch，上传文件及相对路径
  * - queryRag({question, conversationId, history, forceRag}) — POST /rag/query，发送 RAG 查询
  * - listDocuments() — GET /documents，列出已索引文档
+ * - documentContent(id) — GET /documents/{id}/content，读取已索引原件或文字
  * - deleteDocument(identifier) — DELETE /documents/{document_id_or_source}，删除文档
  *
  * 所有请求通过 axios 实例发送，baseURL 统一配置。
@@ -92,6 +93,23 @@ export async function queryRag({ question, conversationId, history, forceRag, fe
 export async function listDocuments() {
   const res = await api.get('/documents');
   return res.data;
+}
+
+export async function documentContent(id, { asText = false, signal } = {}) {
+  if (!id) throw new Error('缺少文档编号，请重新导入。');
+  try {
+    const result = await api.get(`/documents/${encodeURIComponent(id)}/content`, {
+      responseType: 'blob', params: asText ? { as_text: true } : {}, signal,
+    });
+    return result.data;
+  } catch (error) {
+    const data = error.response?.data;
+    if (data instanceof Blob) {
+      const detail = await data.text().then(s => JSON.parse(s).detail).catch(() => null);
+      if (typeof detail === 'string' && /[一-龥]/.test(detail)) throw new Error(detail, { cause: error });
+    }
+    throw new Error('无法打开文档，请检查连接后重试。', { cause: error });
+  }
 }
 
 export async function deleteDocument(identifier) {

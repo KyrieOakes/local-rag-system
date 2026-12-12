@@ -79,6 +79,7 @@ The ingestion pipeline fingerprint includes collection, embedding endpoint/model
 - `app/api/conversations.py` — list/detail/delete conversation APIs with generic 500 responses.
 - `app/services/rag_service.py` — full orchestration: server memory, interactive-inference priority, routing, configured dense/BM25/hybrid retrieval, optional rerank, context planning, sync/stream generation, factual running/completed/skipped/warning SSE events, synchronous completed-exchange persistence and best-effort trace scheduling.
 - `app/services/ingestion_service.py` — single/batch upload adapter for the unified ingestion pipeline; validates/preserves logical relative paths, applies configured batch/concurrency limits and returns stable identity/status without exposing the server storage path.
+- `app/services/document_reader.py` and `app/api/documents.py` — `GET /documents/{document_id}/content` serves verified active snapshots by UUID within the configured collection and registered root. Check the hash and active version. Optional `as_text=true` extracts PDF/DOCX text with pypdf or docx2txt. Never accept a filesystem path as input.
 - `app/services/document_service.py` — stable-ID document lifecycle; ambiguous source deletion returns 409.
 
 ### RAG primitives
@@ -113,6 +114,7 @@ Standalone upload identity is the normalized original filename. Folder upload id
 - `frontend/src/App.jsx` — responsive shell, theme and sidebar preferences, shortcuts, document count and current chat model. `presentation.js` formats labels, history and document names. Only the local Splash ID `local/UD-Q4_K_M` maps to `本地-Qwen4`. Cloud labels preserve the configured model ID.
 - `frontend/src/useChat.js` — conversation lifecycle, server recovery, abortable SSE, pending clarification and client message tail.
 - `frontend/src/components/` — Composer (prompt suggestions, IME, smart/forced retrieval and `@rag`), Thread (Markdown, steps, warnings and statement-specific source actions), Sidebar (groups and search), Library (folder preview, batch results and stable-ID deletion), Settings (appearance and dependency readiness), Dialog and Icon.
+- `frontend/src/components/Library.jsx` opens the lazy `DocumentPreview.jsx` and its CSS. The authenticated Blob request in api.js supports local PDF display, plain text, download and Markdown with react-markdown plus remark-gfm. Raw HTML and embedded images are disabled.
 - `frontend/src/clarification.js` — match statements, order readable excerpts, build invitations and split literal quotes. `components/SourceReader.jsx` and `SourceReader.css` provide the latest answer invitation, compact history actions and a native dialog with a mobile bottom sheet. `CopyButton.jsx` handles answer, quote and excerpt copying. The reader uses existing sources without another API request.
 - `frontend/src/folderUpload.js` — asynchronous File System Access/WebKit directory traversal, extension/system-file filtering and relative-path duplicate detection.
 - `frontend/src/streamPresentation.js` — stable phase updates including warnings, failed-stage marking, elapsed-time extraction and chunk-to-document Source tag grouping.
@@ -171,7 +173,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 285 Python unittest cases plus 24 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 293 Python unittest cases plus 24 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

@@ -5,9 +5,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from typing import List
+from urllib.parse import quote
+from uuid import UUID
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
+from fastapi.responses import Response
+
+from app.services.document_reader import DocumentReadError, read_document
 from app.services.document_service import delete_document, list_documents
 from app.services.ingestion_service import ingest_document, ingest_documents
 from app.utils.file_utils import (
@@ -163,6 +168,20 @@ def get_documents():
     except Exception:
         logger.exception("Failed to list documents")
         raise HTTPException(status_code=500, detail="Failed to list documents")
+
+
+@router.get("/{document_id}/content", response_class=Response)
+def document_content(document_id: UUID, as_text: bool = False):
+    """Fetch only the currently indexed file, never a client-supplied path."""
+    try:
+        data, media_type, name = read_document(str(document_id), as_text=as_text)
+    except DocumentReadError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    return Response(data, media_type=media_type, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.delete("/{source:path}")

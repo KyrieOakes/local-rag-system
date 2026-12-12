@@ -609,6 +609,16 @@ button.danger { background: #db3434; }
 .file-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
 .file-row small { display: block; color: var(--muted); font-size: 12px; }
 .file-row button { color: var(--muted); }
+.library .file-row { padding: 0; gap: 8px; }
+.library .file-open {
+  flex: 1; min-width: 0; gap: 12px; text-align: left; padding: 13px 5px;
+  color: var(--ink); font-size: 14px;
+}
+.file-open > svg, .file-read { color: var(--blue); }
+.file-open > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.file-open small { margin-top: 2px; }
+.file-read { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; flex-shrink: 0; }
+.library .file-row .file-open:hover { background: var(--tint); color: var(--ink); }
 .library h3 { margin: 12px 0 2px; }
 .history-search .sheet-scroll button {
   width: 100%;
@@ -659,7 +669,7 @@ button.danger { background: #db3434; }
   .mode-options button:hover, .clarify-actions button:hover, .history-search button:hover,
   .copy:hover { background: var(--hover); color: var(--ink); }
   .nav-actions .new-chat:hover, .clarify-option button:hover { color: var(--blue); background: var(--tint); }
-  .file-row button:hover, .history-item .icon-btn:hover { color: var(--danger); }
+  .file-row .icon-btn:hover, .history-item .icon-btn:hover { color: var(--danger); }
   .service:hover, summary:hover { color: var(--blue); }
   .suggestions button:hover { background: var(--solid); transform: translateY(-3px); box-shadow: var(--lift); }
   .suggestions button:active { transform: translateY(-1px) scale(.99); }

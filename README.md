@@ -18,7 +18,7 @@
 | 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、文件夹上传、浅色和深色外观 | 会话搜索只匹配标题，浏览器端到端测试尚未纳入 CI |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 285 项 Python 测试、24 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
+| 质量保障 | 293 项 Python 测试、24 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
 
 ## 架构
 
@@ -71,6 +71,7 @@ flowchart LR
 ### 界面操作
 
 - 输入记得的线索，或点示例填入问题。Enter 发送，Shift + Enter 换行。默认智能检索，可改为始终检索，也可在单个问题前加 `@rag`。
+- 在侧栏「我的文档」点击文件名或「阅读」查看完整原文，支持下载原件。Markdown 可切换排版和源码，会议转录可跳转到指定发言。PDF 可切换原版和文字版。Word 文档展示提取文字，TXT 保留换行。
 - 选择候选前可展开依据核对原句。继续补充线索或点选候选后，系统按当前会话缩小检索范围。
 - ⌘K 搜索对话标题，⌘⇧O 新建对话。Windows 和 Linux 用 Ctrl 代替 ⌘。
 - 侧栏底部显示回答模型。收起侧栏或使用手机时，模型名移到顶部。点击模型名可检查服务并选择外观。
@@ -322,6 +323,7 @@ python ingest.py --input_dir data/processed/vcsum/v1/corpus --collection_name me
 | `POST` | `/documents/upload` | 单文件上传；默认上限 25 MiB |
 | `POST` | `/documents/upload-batch` | 顺序处理多文件，逐文件返回结果 |
 | `GET` | `/documents` | 列出索引中的逻辑文档及 `document_id` |
+| `GET` | `/documents/{document_id}/content` | 读取当前原件，PDF 或 DOCX 可用 `?as_text=true` 读取文字 |
 | `DELETE` | `/documents/{identifier}` | 优先按 `document_id` 删除；旧 source 仅在无歧义时兼容 |
 | `POST` | `/rag/query` | 完整 JSON 问答 |
 | `POST` | `/rag/query/stream` | SSE 流式问答 |
@@ -521,7 +523,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 285 项，前端 Node 测试为 24 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
+截至 2026-12-12，后端离线测试为 293 项，前端 Node 测试为 24 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -568,7 +570,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   285 项离线 unittest
+tests/                   293 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI

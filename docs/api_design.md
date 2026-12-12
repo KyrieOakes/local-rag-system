@@ -149,6 +149,28 @@ relative_paths=project/frontend/README.md
 
 旧索引没有稳定 ID 时，`document_id` 可能为 `null`。
 
+### `GET /documents/{document_id}/content`
+
+以文档列表中的 UUID 读取当前集合的登记原件。沿用全局 `X-API-Key` 设置。路径、文件名或旧版无版本记录均不能代替编号。
+
+```http
+GET /documents/230a6c86-f818-5d0c-9323-0fb80c67145c/content HTTP/1.1
+```
+
+成功时返回文件字节。PDF 和 DOCX 可附加 `?as_text=true` 提取 UTF-8 纯文本，PDF 按原页码分隔有文字的页面。
+
+```http
+HTTP/1.1 200 OK
+Content-Type: text/markdown; charset=utf-8
+Content-Disposition: attachment; filename*=UTF-8''transcript.md
+Cache-Control: private, no-store
+X-Content-Type-Options: nosniff
+
+## 发言 0 · 说话人 1
+```
+
+未登记或不可读取返回 404，文件与索引不一致或读取期间版本变化返回 409，超出 `UPLOAD_MAX_BYTES` 返回 413，格式不符返回 415。无效 UUID 或无法提取文字返回 422。原件预览不需要调用模型。
+
 ### `DELETE /documents/{identifier}`
 
 新客户端应传 `document_id`。为兼容旧客户端，也可以传 source，但只有唯一匹配时才删除。
