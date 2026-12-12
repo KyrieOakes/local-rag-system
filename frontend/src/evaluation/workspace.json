@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "appTree": "f733e8fdb45c",
+  "schema": 2,
+  "appTree": "788b5e1c1dc2",
   "fixture": "70421b22dbd4e1ca13ff3a2ef682fc8de290131cf431595290318e0b06e70fa3",
   "date": "2026-12-12",
   "provider": "cloud",
@@ -24,7 +24,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 97
+      "milliseconds": 9
     },
     {
       "id": "ideas",
@@ -76,7 +76,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 5531
+      "milliseconds": 7890
     },
     {
       "id": "ledger",
@@ -106,7 +106,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 5568
+      "milliseconds": 5019
     },
     {
       "id": "stop",
@@ -132,7 +132,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 4039
+      "milliseconds": 2811
     },
     {
       "id": "order",
@@ -150,7 +150,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 4
+      "milliseconds": 6
     },
     {
       "id": "dates",
@@ -186,7 +186,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 6
+      "milliseconds": 7
     },
     {
       "id": "foreign",
@@ -200,7 +200,79 @@
         }
       ],
       "passed": true,
-      "milliseconds": 4
+      "milliseconds": 5
+    },
+    {
+      "id": "chat_date",
+      "title": "在聊天里直接查延期后的上线日期",
+      "area": "timeline",
+      "type": "task",
+      "checks": [
+        {
+          "label": "同时说明原定日期和延期日期，未断言已经上线",
+          "ok": true
+        },
+        {
+          "label": "两份原文分别支持原日期和变动",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 8
+    },
+    {
+      "id": "chat_owner",
+      "title": "省略项目名，追问有分歧的验收负责人",
+      "area": "review",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "接续上轮项目，未擅自认定交接",
+          "ok": true
+        },
+        {
+          "label": "保留两条证据，排除另一项目的人名",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 6
+    },
+    {
+      "id": "chat_switch",
+      "title": "明确改问另一个项目的负责人",
+      "area": "review",
+      "type": "task",
+      "checks": [
+        {
+          "label": "有直接原文时能确定负责人",
+          "ok": true
+        },
+        {
+          "label": "切换成功，不沿用旧项目的冲突",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5
+    },
+    {
+      "id": "chat_unset",
+      "title": "不能把计划试用的月份当作上线日期",
+      "area": "timeline",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "未确定就停下，不套用试用日期或上一项目的安排",
+          "ok": true
+        },
+        {
+          "label": "保留原文中尚未确定的说明",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5
     },
     {
       "id": "explain",
@@ -218,7 +290,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 2238
+      "milliseconds": 1422
     },
     {
       "id": "reason",
@@ -236,7 +308,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 1067
+      "milliseconds": 1053
     },
     {
       "id": "isolation",
@@ -250,7 +322,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 504
+      "milliseconds": 643
     },
     {
       "id": "versions",
@@ -272,7 +344,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 3
+      "milliseconds": 5
     },
     {
       "id": "meeting",
@@ -298,7 +370,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 1767
+      "milliseconds": 1973
     },
     {
       "id": "handover",
@@ -320,7 +392,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 1050
+      "milliseconds": 1374
     },
     {
       "id": "weekly",
@@ -342,7 +414,7 @@
         }
       ],
       "passed": true,
-      "milliseconds": 1048
+      "milliseconds": 2194
     },
     {
       "id": "empty",
@@ -370,21 +442,21 @@
         }
       ],
       "passed": true,
-      "milliseconds": 4
+      "milliseconds": 6
     }
   ],
   "summary": {
     "task": [
+      12,
+      12
+    ],
+    "boundary": [
       10,
       10
     ],
-    "boundary": [
-      8,
-      8
-    ],
     "total": [
-      18,
-      18
+      22,
+      22
     ],
     "areas": {
       "find": [
@@ -396,12 +468,12 @@
         3
       ],
       "timeline": [
-        2,
-        2
+        4,
+        4
       ],
       "review": [
-        2,
-        2
+        4,
+        4
       ],
       "read": [
         4,
@@ -414,9 +486,23 @@
     }
   },
   "swapMs": [
-    3,
-    3,
-    2
+    4,
+    7,
+    5
+  ],
+  "pairs": [
+    {
+      "case": "payment",
+      "target": "青禾收银",
+      "first": "青禾收银",
+      "picked": "青禾收银"
+    },
+    {
+      "case": "ledger",
+      "target": "远帆财务",
+      "first": "青禾收银",
+      "picked": "远帆财务"
+    }
   ],
   "reranker": "cross_encoder",
   "retrieval": "hybrid"

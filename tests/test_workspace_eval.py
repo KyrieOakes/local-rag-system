@@ -14,7 +14,7 @@ class WorkspaceReportTests(unittest.TestCase):
     def test_checked_in_report_matches_fictional_materials_and_counts(self):
         path = Path("frontend/src/evaluation/workspace.json")
         data = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual(data["schema"], 1)
+        self.assertEqual(data["schema"], 2)
         self.assertEqual(data["fixture"], fingerprint(fixtures()))
         self.assertEqual(data["documents"], len(EXPECTED))
         self.assertEqual(data["summary"], summarize(data["cases"]))
@@ -22,11 +22,31 @@ class WorkspaceReportTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in data["cases"]}, {
             "organize", "ideas", "payment", "ledger", "stop", "order", "dates", "owners",
             "foreign", "explain", "reason", "isolation", "versions", "meeting", "handover",
-            "weekly", "empty", "manual",
+            "weekly", "empty", "manual", "chat_date", "chat_owner", "chat_switch", "chat_unset",
         })
         for row in data["cases"]:
             self.assertTrue(row["checks"])
             self.assertEqual(row["passed"], all(c["ok"] for c in row["checks"]))
+
+    def test_pair_comparison_records_unmatched_and_successful_picks(self):
+        data = json.loads(Path("frontend/src/evaluation/workspace.json").read_text(encoding="utf-8"))
+        expected = {"payment": "青禾收银", "ledger": "远帆财务"}
+        self.assertEqual(len(data["pairs"]), len(expected))
+        self.assertEqual({row["case"]: row["target"] for row in data["pairs"]}, expected)
+        passed = {row["id"]: row["passed"] for row in data["cases"]}
+        for pair in data["pairs"]:
+            self.assertEqual(set(pair), {"case", "target", "picked", "first"})
+            for key in ("first", "picked"):
+                self.assertIn(pair[key], {None, "青禾收银", "远帆财务", "山岚书屋"})
+            if passed[pair["case"]]:
+                self.assertEqual(pair["picked"], pair["target"])
+
+    def test_incomplete_first_call_is_visible_in_both_denominators(self):
+        run = Run(None, {})
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            run.recovery("payment", "模拟失败", [], "青禾收银", "结果")
+        self.assertEqual(run.pairs, [{"case": "payment", "target": "青禾收银", "first": None, "picked": None}])
+        self.assertEqual(summarize(run.cases)["total"], [0, 1])
 
     def test_independent_registry_cannot_read_extra_files(self):
         with TemporaryDirectory() as tmpdir:

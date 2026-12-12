@@ -90,10 +90,18 @@ class BriefTests(unittest.TestCase):
         self.model.side_effect = untrusted
         result = self.run_brief()
         self.assertEqual(result["ai_count"], 1)
-        self.assertNotIn("999", str(rows(result)))
-        self.assertNotIn("已完成", str(rows(result)))
-        self.assertNotIn("攻击", str(result))
-        self.assertIn("工作组最终采用异步队列方案。", str(result))
+        # Hexadecimal evidence IDs may themselves contain the sequence 999.
+        # Check the claim text and provenance against separate contracts.
+        items = rows(result)
+        claims = "\n".join(row["text"] for row in items)
+        self.assertNotIn("999", claims)
+        self.assertNotIn("已完成", claims)
+        self.assertNotIn("攻击", claims)
+        self.assertIn("工作组最终采用异步队列方案。", claims)
+        evidence = {e["id"]: e for e in self.report["events"]}
+        self.assertTrue(all(row["refs"] and set(row["refs"]) <= evidence.keys() for row in items))
+        accepted, = [row for row in items if row["origin"] == "ai"]
+        self.assertIn("最终采用异步队列", evidence[accepted["refs"][0]]["quote"])
 
     def test_stale_inputs_and_stale_output_never_released(self):
         with self.assertRaises(DocumentReadError):

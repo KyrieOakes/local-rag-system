@@ -1,5 +1,6 @@
 .ac-dataset, .ac-side button, .ac-tick, .ac-list summary, .ac-list li,
 .ac-method summary, .ac-command { display: flex; align-items: center; }
+.ev-heading .ac-model { display: inline-block; margin: 0; white-space: nowrap; color: inherit; }
 .ac-dataset { font-size: 13px; color: var(--ev-secondary); gap: 8px; }
 .ac-dataset svg { color: var(--blue); }
 .ev-score.ac-scores { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -42,6 +43,27 @@
 .ac-command { margin: 10px 0; gap: 10px; padding: 10px 14px; border-radius: 13px; background: var(--soft); }
 .ac-command code { font-size: 12px; overflow-wrap: anywhere; }
 .ac-command .copy { margin: 0 0 0 auto; }
+.ac-pairs {
+  margin: 0 0 18px; border-radius: 14px; padding: 12px 16px 14px;
+  background: color-mix(in srgb, var(--tint) 52%, var(--solid));
+}
+.ac-pairs table { border-collapse: collapse; width: 100%; font-size: 14px; text-align: left; table-layout: fixed; }
+.ac-pairs th { font-weight: 545; }
+.ac-pairs th, .ac-pairs td { padding: 6px 0; }
+.ac-pairs thead th { color: var(--ev-secondary); font-size: 13px; padding-top: 2px; padding-bottom: 9px; }
+.ac-pairs thead th:first-child { width: 30%; }
+.ac-pairs thead span { color: var(--ink); margin-left: 8px; font-weight: 630; font-variant-numeric: tabular-nums; }
+.ac-pairs tbody { border-top: 1px solid var(--line); }
+.ac-pairs td span { display: inline-flex; vertical-align: -2px; margin-right: 6px; color: var(--ev-good); }
+.ac-pairs td span[data-hit=false] { color: var(--ev-warn); }
+.ac-pairs > small { margin-top: 6px; display: block; color: var(--ev-secondary); line-height: 1.65; font-size: 12px; }
+@container report (max-width: 530px) {
+  .ac-pairs { padding: 10px; }
+  .ac-pairs :is(table, thead th) { font-size: 12px; }
+  .ac-pairs thead span { display: block; margin: 3px 0 0; }
+  .ac-pairs td span { margin-right: 3px; }
+  .ac-pairs td span svg { width: 12px; }
+}
 @container report (max-width: 805px) {
   .ev-score.ac-scores { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .ac-body { grid-template-columns: minmax(0,1fr); }

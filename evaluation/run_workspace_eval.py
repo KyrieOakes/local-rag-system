@@ -31,6 +31,7 @@ FILES = {
 EXPECTED = {f"{name}/{file}" for name, names in FILES.items() for file in names}
 AREAS = ("find", "recover", "timeline", "review", "read", "brief")
 QUESTION = "我记得有个银行接口项目，最后采用了什么方案来着？"
+PROJECTS = {"project:" + key: key for key in FILES}
 
 
 def fixtures(root=CORPUS):
@@ -81,6 +82,7 @@ class Run:
         self.texts = texts
         self.cases = []
         self.swaps = []
+        self.pairs = []
 
     @contextmanager
     def case(self, area, key, title, boundary=False):
@@ -135,10 +137,18 @@ class Run:
 
     def recovery(self, key, title, clues, project, expected):
         with self.case("recover", key, title, not project) as check:
+            # The baseline is an alternative pick from the very same candidate pool.
+            # Never disclose arbitrary model output or raw registry identifiers.
+            if project:
+                pair = {"case": key, "target": project, "first": None, "picked": None}
+                self.pairs.append(pair)
             cid = uuid4().hex
             def ask(text, **extra):
                 return self.post("/rag/query", question=text, conversation_id=cid, **extra)
             first = ask(QUESTION)
+            if project:
+                groups = (first.get("recovery") or {}).get("candidates", [])
+                pair["first"] = PROJECTS.get(groups[0]["group_id"]) if groups else None
             a = first.get("clarification")
             check("首先澄清，候选涵盖两个不同的银行项目", a and first["action"] == "CLARIFY"
                   and a["has_alternative"] and {o["group_id"] for o in a["options"]} ==
@@ -172,6 +182,7 @@ class Run:
             if len(matches) != 1:
                 return
             selected, = matches
+            pair["picked"] = PROJECTS.get(selected["group_id"])
             final = ask(selected["label"], feedback=feedback(b, selected["option_id"]))
             sources = final["sources"]
             check("回答包含目标方案，所有引文都来自所选项目", final["action"] == "ANSWER"
@@ -221,6 +232,43 @@ class Run:
                 mode="meeting", use_ai=False, choices={conflict["id"]: "f" * 24}))
             check("使用不属于候选项的编号时返回 409", bad.status_code == 409)
         return docs, report
+
+    def project_chat(self):
+        cid = uuid4().hex
+
+        def ask(q):
+            return self.post("/rag/query", question=q, conversation_id=cid)
+
+        def cited(reply, project, expected):
+            refs = reply["sources"]
+            return (set(expected) == {r["quote"] for r in refs}
+                    and all(r["source"].startswith(project + "/")
+                            and r["quote"] in self.texts[r["source"]] for r in refs))
+
+        with self.case("timeline", "chat_date", "在聊天里直接查延期后的上线日期") as check:
+            result = ask("青禾收银的上线日期后来改到什么时候了？")
+            check("同时说明原定日期和延期日期，未断言已经上线", result.get("action") == "ANSWER"
+                  and "从2026年4月15日延期到2026年5月1日" in result["answer"]
+                  and "已上线" not in result["answer"])
+            check("两份原文分别支持原日期和变动", cited(result, "青禾收银", [
+                "确认上线日期为2026年4月15日。", "项目组决定将上线日期延期至2026年5月1日。"]))
+        with self.case("review", "chat_owner", "省略项目名，追问有分歧的验收负责人", True) as check:
+            result = ask("那验收负责人呢？")
+            check("接续上轮项目，未擅自认定交接", result.get("action") == "INSUFFICIENT"
+                  and all(t in result["answer"] for t in ("青禾收银", "周宁", "叶舟")))
+            check("保留两条证据，排除另一项目的人名", "方语" not in result["answer"]
+                  and cited(result, "青禾收银", ["验收负责人是周宁。", "验收负责人是叶舟。"]))
+        with self.case("review", "chat_switch", "明确改问另一个项目的负责人") as check:
+            result = ask("谁负责远帆财务的验收？")
+            check("有直接原文时能确定负责人", result.get("action") == "ANSWER" and "方语" in result["answer"])
+            check("切换成功，不沿用旧项目的冲突", all(t not in result["answer"] for t in ("周宁", "叶舟"))
+                  and cited(result, "远帆财务", ["验收负责人是方语。"]))
+        with self.case("timeline", "chat_unset", "不能把计划试用的月份当作上线日期", True) as check:
+            result = ask("山岚书屋什么时候上线？")
+            check("未确定就停下，不套用试用日期或上一项目的安排",
+                  result.get("action") == "INSUFFICIENT" and not any(
+                      s in result["answer"] for s in ("六月", "6月", "5月1日", "4月15日")))
+            check("保留原文中尚未确定的说明", cited(result, "山岚书屋", ["团队还没有确定上线日期。"]))
 
     def reading(self, group):
         doc = next(i for i, f in zip(identities(group), group["documents"])
@@ -298,6 +346,7 @@ class Run:
                       ["财务", "关账", "对账", "月底", "深夜", "报表", "空白页", "离线汇总"], "远帆财务", "分片并行")
         self.recovery("stop", "两次仍记不清，停在两轮以内", [], None, None)
         docs, report = self.story(groups)
+        self.project_chat()
         self.reading(groups["青禾收银"])
         self.briefs(docs, report)
         return self.cases
@@ -338,12 +387,12 @@ def evaluate(args, scratch):
     print("通过", summarize(cases)["total"])
     revision = subprocess.check_output(["git", "rev-parse", "--short=12", "HEAD:app"], text=True).strip()
     model = settings.cloud_llm_model if cloud else settings.llm_model
-    return {"schema": 1, "appTree": revision, "fixture": fingerprint(texts),
+    return {"schema": 2, "appTree": revision, "fixture": fingerprint(texts),
             "date": datetime.now(ZoneInfo("Asia/Shanghai")).date().isoformat(),
             "provider": settings.llm_provider, "model": model if model in (
                 "local/UD-Q4_K_M", "deepseek-chat", "deepseek-v4-flash", "deepseek-v4-pro") else "其他模型",
             "documents": len(texts), "projects": len(FILES), "cases": cases, "summary": summarize(cases),
-            "swapMs": run.swaps, "reranker": settings.reranker_type, "retrieval": settings.retrieval_mode}
+            "swapMs": run.swaps, "pairs": run.pairs, "reranker": settings.reranker_type, "retrieval": settings.retrieval_mode}
 
 
 def main():
