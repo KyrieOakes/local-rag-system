@@ -39,7 +39,7 @@ def interpret(task: RecoveryTask, text: str, feedback: Feedback | None):
         return "cancel"
     if text in ("都不是", "两个都不是", "都不对"):
         return "none"
-    if text in ("记不清", "记不清了", "不记得了", "不知道", "忘了"):
+    if text in ("记不清", "记不清了", "不记得了", "不知道", "忘了", "换个线索", "换个角度", "还是记不清"):
         return "unsure"
     for opt in pending.options:
         if text in (opt.label, "是"+opt.label, "选"+opt.label):
@@ -72,13 +72,23 @@ def refine(task, choice, question):
     task.status = "REFINING"
     if choice != "cancel":
         verify_versions(task.collection, [o.evidence for o in opts])
+    alternative, task.alternative = task.alternative, None
+    if choice == "unsure" and alternative and task.clarification_count < 2:
+        verify_versions(task.collection, [o.evidence for o in alternative.options])
+        task.clarification_count += 1
+        task.revision += 1
+        task.pending = alternative
+        task.status = "WAITING_FOR_USER"
+        result = RecoveryResult(query=query, rank_constant=RANK_CONSTANT, ranked_chunks=0, candidates=[])
+        return dict(needs_rag=True, intent="memory_recovery", recovery=query,
+                    outcome=Outcome(task, result, alternative.question, (), ["CLARIFY"]))
     if choice in ("cancel", "unsure"):
         task.pending = None
         task.revision += 1
         task.status = "CANCELLED" if choice == "cancel" else "INSUFFICIENT"
         message = "已结束这次查找。"
         if choice == "unsure":
-            message = "暂时无法确定是哪一次。以下是候选原文，供你核对。\n\n" + "\n\n".join(
+            message = "先停在这里。还没有足够的线索确认是哪一次，下面的原文可以留着核对。\n\n" + "\n\n".join(
                 f"{o.evidence.source} · 「{o.label}」" for o in opts)
         result = RecoveryResult(query=query, rank_constant=RANK_CONSTANT, ranked_chunks=0, candidates=[])
         return dict(needs_rag=True, intent="memory_recovery", recovery=query,

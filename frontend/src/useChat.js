@@ -3,7 +3,8 @@ import { getConversation, listConversations, deleteConversation, queryRagStream 
 import { markProgressError, errorText, upsertProgressStep } from "./streamPresentation";
 import { recentHistory } from "./presentation";
 
-const pendingKey = import.meta.env.VITE_MEMORY_PROJECTS === "true"
+const pendingKey = import.meta.env.VITE_WORKSPACE_DEMO === "true" ? "localrag.pendingWorkspace"
+  : import.meta.env.VITE_MEMORY_PROJECTS === "true"
   ? "localrag.pendingProject" : "localrag.pendingConversation";
 
 function historyMessages(conv) {

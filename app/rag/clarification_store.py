@@ -32,7 +32,7 @@ def transition(conn, cid, assistant_id, task, now):
     if task is None:
         if not old:
             return
-        task = old.model_copy(update=dict(pending=None, status="CANCELLED", revision=old.revision+1))
+        task = old.model_copy(update=dict(pending=None, alternative=None, status="CANCELLED", revision=old.revision+1))
     elif task.revision > 1 and (
         not old or old.session_id != task.session_id or old.revision != task.revision - 1
         or old.collection != task.collection

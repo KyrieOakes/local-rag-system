@@ -518,3 +518,19 @@ Host: 127.0.0.1:8001
 - `401` 表示已配置密钥但未提供正确的 `X-API-Key`。未配置密钥时，仅允许环回客户端，其他来源返回 `403`。请勿通过未鉴权的本机反向代理对外公开本服务。
 - `404` 表示本机无文件、文件不可读或为符号链接。`409` 表示大于 3 MiB 或摘要不匹配。`422` 表示键格式错误。
 - 原件与完整逐题数据保存在 Git 忽略目录。公开汇总不含题目、正确答案和引文。
+
+## 第二组线索
+
+`POST /rag/query` 和 `POST /rag/query/stream` 沿用相同的反馈结构。示意请求如下。
+
+```json
+{"conversation_id":"example","question":"记不清了","feedback":{"session_id":"example-task","revision":1,"option_id":"unsure"}}
+```
+
+首次返回的 `clarification.has_alternative` 表示是否能换线索。再次追问的响应节选如下。
+
+```json
+{"action":"CLARIFY","clarification":{"revision":2,"remaining_clarifications":0,"cue":"时间","has_alternative":false}}
+```
+
+按钮提交以当前 `session_id` 和 `revision` 为准。第二次仍无法确认则结束，失效按钮返回 409 或流式 error。

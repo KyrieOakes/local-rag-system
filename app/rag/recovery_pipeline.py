@@ -4,6 +4,7 @@ import time
 from dataclasses import dataclass
 
 from app.rag.clarification import ask, suggested_label
+from app.rag.recognition import next_cue
 from app.rag.evidence_evaluator import Citation, Decision, evaluate
 from app.schemas.clarification import RecoveryResult, RecoveryTask
 
@@ -25,6 +26,7 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
     task.revision += 1
     previous = task.pending
     task.pending = None
+    task.alternative = None
     result = initial
     actions = []
     while True:
@@ -58,6 +60,8 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
             task.clarification_count += 1
             task.status = "WAITING_FOR_USER"
             task.pending = ask(task, decision)
+            task.alternative = next_cue(task.pending, result)
+            task.pending.has_alternative = task.alternative is not None
             if suggestion:
                 task.pending.question = f"补充的线索更接近「{suggestion}」。要按这一项查吗？"
             return Outcome(task, result, task.pending.question, (), actions + ["CLARIFY"])

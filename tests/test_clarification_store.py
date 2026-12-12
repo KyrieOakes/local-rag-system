@@ -94,6 +94,67 @@ class SessionTests(unittest.TestCase):
         self.store.save_exchange('one', '你好', '您好')
         self.assertIsNone(self.store.pending_task('one'))
 
+    def alternate(self):
+        for (doc, _), cue in zip(self.retrieve.return_value, [
+            "现场客户付款时一直转圈", "财务反映月底要等两个小时"
+        ]):
+            doc.page_content += "。" + cue + "。"
+        fb = self.start()
+        return fb.model_copy(update={"option_id": "unsure"})
+
+    def test_unsure_uses_second_persisted_dimension_then_scoped_search(self):
+        fb = self.alternate()
+        self.assertTrue(self.store.pending_task("one").pending.has_alternative)
+        cs._store = cs.ConversationStore(self.path)
+        out = service.query_rag('换个线索', conversation_id='one', feedback=fb)
+        self.assertEqual(self.retrieve.call_count, 1)
+        self.assertEqual(self.model.return_value.invoke.call_count, 1)
+        second = out.clarification
+        self.assertEqual((out.action, second.cue, second.revision), ("CLARIFY", "现场情况", 2))
+        self.assertEqual([(o.group_id, o.label) for o in second.options],
+                         [("a", "现场客户付款时一直转圈"), ("b", "财务反映月底要等两个小时")])
+        self.assertFalse(second.has_alternative)
+        self.assertEqual(second.remaining_clarifications, 0)
+        with self.assertRaises(StaleChoice):
+            resume("one", "旧选项", fb)
+        self.reply("ANSWER", [1], ["分批查询"])
+        done = service.query_rag("第二个", conversation_id="one")
+        self.assertEqual(self.retrieve.call_args.kwargs["group_id"], "b")
+        self.assertEqual(done.action, "ANSWER")
+
+    def test_second_unsure_stops_without_guess(self):
+        self.alternate()
+        out = service.query_rag("记不清了", conversation_id="one")
+        self.assertEqual(out.action, "CLARIFY")
+        out = service.query_rag("还是记不清", conversation_id="one")
+        self.assertEqual(out.action, "INSUFFICIENT")
+        self.assertFalse(out.sources)
+        self.assertIsNone(self.store.pending_task("one"))
+        self.assertEqual(self.retrieve.call_count, 1)
+
+    def test_hidden_cue_version_is_checked_on_reveal(self):
+        self.alternate()
+        task = self.store.pending_task("one")
+        task.alternative.options[0].evidence.document_id = "other"
+        task.alternative.options[0].evidence.version_id = "old"
+        with patch.object(self.store, "pending_task", return_value=task), \
+                patch("app.rag.feedback.active_versions", return_value={"other": "new"}):
+            with self.assertRaises(StaleChoice):
+                resume("one", "记不清了", None)
+
+    def test_no_duplicate_or_answer_as_new_cue(self):
+        for extra in [
+            ["来自同一个现场", "来自同一个现场"],
+            ["客户遇到卡顿", "最终采用分片并行"],
+            ["支付接口出现问题", "对账接口出现问题"],
+        ]:
+            for (doc, _), cue in zip(self.retrieve.return_value, extra):
+                doc.page_content = doc.page_content.split("。")[0] + "。" + cue
+            self.start()
+            self.assertFalse(self.store.pending_task("one").pending.has_alternative)
+            self.assertEqual(service.query_rag("记不清了", conversation_id="one").action,
+                             "INSUFFICIENT")
+
     def test_deleted_and_changed_index(self):
         fb = self.start()
         with patch.object(settings, 'qdrant_collection', 'other'):

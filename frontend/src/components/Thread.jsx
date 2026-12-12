@@ -21,6 +21,7 @@ function Progress({ message }) {
   const current = steps.at(-1);
   const label = { rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复" };
   const summary = stopped ? "已停止" : warning ? progressText(warning)
+    : message.clarification?.cue ? "已对照候选原文"
     : streaming ? (current ? phaseLabel(current.phase) + "中…" : "正在处理…")
     : label[routing] || "处理过程";
   const duration = elapsed(pipelineElapsedMs(steps) ?? message.elapsed);

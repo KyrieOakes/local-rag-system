@@ -551,6 +551,7 @@ textarea {
   font-size: 13px;
 }
 .clarify button:disabled { opacity: .55; }
+.clarify-actions .swap-cue { background: var(--tint); color: var(--blue); font-weight: 550; }
 .clarify p { color: var(--muted); font-size: 13px; }
 .notice {
   margin: 0 auto 10px;

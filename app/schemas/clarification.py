@@ -61,6 +61,8 @@ class Clarification(BaseModel):
     question: str
     options: list[Choice] = Field(min_length=2, max_length=3)
     remaining_clarifications: int = Field(ge=0, le=1)
+    has_alternative: bool = False
+    cue: str | None = None
 
 
 class Feedback(BaseModel):
@@ -80,5 +82,7 @@ class RecoveryTask(BaseModel):
     clarification_count: int = Field(default=0, ge=0, le=2)
     extra_searches: int = Field(default=0, ge=0, le=1)
     pending: Clarification | None = None
+    # Server-only, persisted atomically with the pending turn. Never a user filter.
+    alternative: Clarification | None = None
     status: Literal["SEARCHING", "REFINING", "WAITING_FOR_USER", "COMPLETED",
                     "INSUFFICIENT", "CANCELLED"] = "SEARCHING"

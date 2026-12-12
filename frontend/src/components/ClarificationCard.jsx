@@ -2,7 +2,10 @@ import Icon from "./Icon";
 import { feedbackFor } from "../clarification";
 import EvidencePanel from "./EvidencePanel";
 
-const alternatives = [["none", "都不是"], ["unsure", "记不清了"], ["cancel", "结束"]];
+function actions(task) {
+  const unsure = task.has_alternative ? "记不清了，换个线索" : task.cue ? "还是记不清" : "记不清了";
+  return [["unsure", unsure], ["none", "都不是"], ["cancel", "结束"]];
+}
 
 export default function ClarificationCard({ task, disabled, onSelect }) {
   function choose(id, text) {
@@ -19,12 +22,16 @@ export default function ClarificationCard({ task, disabled, onSelect }) {
         </div>
       ))}
       <div className="clarify-actions">
-        {alternatives.map(([id, label]) => (
-          <button key={id} type="button" disabled={disabled}
-            onClick={() => choose(id, label)}>{label}</button>
+        {actions(task).map(([id, label]) => (
+          <button key={id} type="button" className={id === "unsure" && task.has_alternative ? "swap-cue" : ""}
+            disabled={disabled}
+            onClick={() => choose(id, label)}>
+            {id === "unsure" && task.has_alternative && <Icon name="restart" size={15}/>}{label}
+          </button>
         ))}
       </div>
-      <p>也可以在下方补充线索，比如“好像提到过缓存”。</p>
+      <p>{task.cue ? "换了一组原文，顺序不变。选不出来也可以先停在这里。" :
+          "也可以在下方补充线索，比如“好像提到过缓存”。"}</p>
     </section>
   );
 }
