@@ -1,10 +1,14 @@
-import { useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useContext, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { evidenceLocation, readingInvite, splitQuote } from "../clarification";
 import { Dialog, IconButton } from "./Dialog";
 import CopyButton from "./CopyButton";
 import Icon from "./Icon";
 import "./SourceReader.css";
+import { readingTarget } from "./reader";
+import { ReadingContext } from "./readingContext";
+
+const DocumentPreview = lazy(() => import("./DocumentPreview"));
 
 export function SourceInvite({ pages, latest, onOpen }) {
   const invite = readingInvite(pages);
@@ -51,6 +55,15 @@ export default function SourceReader({ pages, index, onChange, onClose }) {
   const parts = splitQuote(page.content, page.quote);
   const quote = parts[1];
   const multiple = pages.length > 1;
+  const [full, setFull] = useState(false);
+  const { documents } = useContext(ReadingContext);
+  const doc = readingTarget(page, documents);
+  if (full && doc) return createPortal(
+    <Suspense fallback={<Dialog title="打开文档" onClose={() => setFull(false)}><p>正在加载阅读器…</p></Dialog>}>
+      <DocumentPreview document={doc} focus={{ quote: quote || page.content }}
+        onClose={() => setFull(false)} onLeave={onClose}/>
+    </Suspense>, document.body);
+
 
   function turn(event) {
     if (!multiple || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
@@ -76,7 +89,9 @@ export default function SourceReader({ pages, index, onChange, onClose }) {
               onClick={() => onChange(index + 1)}/>
           </nav>
         )}
-        <button className="primary" onClick={onClose}>完成</button>
+        {doc ? <button className="primary" onClick={() => setFull(true)}>
+          {page.version_id ? "打开全文" : "查看当前版"}
+        </button> : <button className="primary" onClick={onClose}>完成</button>}
       </footer>
     </Dialog>,
     document.body,

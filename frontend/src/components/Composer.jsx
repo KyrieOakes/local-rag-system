@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import BriefSuggestion from "../workspace/BriefSuggestion";
 import Icon from "./Icon";
 import { IconButton } from "./Dialog";
 
@@ -47,7 +48,11 @@ function ModePicker({ force, onChange, disabled }) {
   );
 }
 
-export function Composer({ inputRef, value, setValue, onSend, onStop, busy, waiting, force, setForce, onUpload }) {
+export function Composer({ inputRef, value, setValue, brief, groups, onSend, onStop, busy, waiting, force, setForce, onUpload, uploadDisclosure, formDisclosure }) {
+  const consent = useRef(null);
+  function submit() {
+    if (!busy) onSend(undefined, undefined, consent.current?.checked === true);
+  }
   useLayoutEffect(() => {
     const el = inputRef.current;
     el.style.height = "auto";
@@ -55,16 +60,24 @@ export function Composer({ inputRef, value, setValue, onSend, onStop, busy, wait
   }, [inputRef, value]);
 
   return (
-    <form className="composer" onSubmit={e => { e.preventDefault(); if (!busy) onSend(); }}>
+    <form className="composer" onSubmit={e => { e.preventDefault(); submit(); }}>
       <textarea ref={inputRef} rows={1} maxLength={20000} value={value}
         onChange={e => setValue(e.target.value)}
         onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();
-            if (!busy) onSend();
+            submit();
           }
         }}
         aria-label="输入问题" placeholder={waiting ? "描述更多线索，或直接选择上方的选项…" : "输入问题，或描述你记得的线索…"} />
+      {formDisclosure && <label className="field-disclosure">
+        <input ref={consent} key={value} type="checkbox" disabled={busy}/>
+        <span>允许本轮将相关原文交给云端模型。填表默认在本机整理。</span>
+      </label>}
+      {uploadDisclosure && <small className="upload-disclosure" role="status">
+        如需结合上传资料，发送后会将相关文件名和原文片段交给云端模型。
+      </small>}
+      {brief && !!groups?.length && <BriefSuggestion key={brief} mode={brief} groups={groups} text={value}/>}
       <div className="composer-tools">
         <IconButton label="添加文档到知识库" name="plus" onClick={onUpload} />
         <span className="separator" />
@@ -79,25 +92,5 @@ export function Composer({ inputRef, value, setValue, onSend, onStop, busy, wait
         )}
       </div>
     </form>
-  );
-}
-
-export function Suggestions({ projects, onSelect }) {
-  const prompts = [
-    ["film", "电影档期", "《流浪地球》选了哪个档期？", "我记得有次聊到流浪地球，选的什么档期来着？"],
-    projects
-      ? ["bank", "银行接口", "银行接口最后用了什么方案？", "我记得有个银行接口项目，最后采用了什么方案来着？"]
-      : ["chip", "人工智能", "会上聊了哪个行业的 AI 应用？", "我记得有场讨论人工智能的会议，具体讨论的是哪个行业的应用来着？"],
-    ["graph", "投资论坛", "论坛上提到的投资组合叫什么？", "我记得有人给投资组合取名字，叫什么来着？"],
-  ];
-  return (
-    <section className="suggestions" aria-label="示例问题">
-      {prompts.map(([icon, label, text, query]) => (
-        <button type="button" key={icon} onClick={() => onSelect(query)}>
-          <span className="topic"><Icon name={icon} size={19} />{label}<Icon name="diagonal" size={16}/></span>
-          <span>{text}</span>
-        </button>
-      ))}
-    </section>
   );
 }

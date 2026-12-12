@@ -44,6 +44,19 @@ class DocumentReaderTests(unittest.TestCase):
         self.assertNotIn(str(self.root), response.headers["content-disposition"])
         self.fetch.assert_called_with(self.id, settings.qdrant_collection)
 
+    def test_pdf_font_radicals_do_not_change_offsets(self):
+        from app.services.document_reader import readable_pdf
+        text = "新⽵⻔店 会议⽇期：2026年6⽉5⽇ 双⼈复核"
+        decoded = readable_pdf(text)
+        self.assertEqual(decoded, "新竹门店 会议日期：2026年6月5日 双人复核")
+        self.assertEqual(len(text), len(decoded))
+
+    def test_preview_refuses_to_rebind_an_old_citation_to_a_new_file(self):
+        self.assertEqual(self.client.get(self.url + "?version_id=old").status_code, 409)
+        response = self.client.get(self.url + "?version_id=version")
+        self.assertEqual(response.headers["X-Document-Version"], "version")
+        self.assertEqual(self.client.get(self.url).headers["X-Document-Version"], "version")
+
     def test_unknown_paths_and_legacy_rows_do_not_expose_files(self):
         self.assertEqual(self.client.get("/documents/name.md/content").status_code, 422)
         self.fetch.assert_not_called()

@@ -13,12 +13,14 @@ def _public_result(document: dict, fallback_source: str) -> dict:
             "filename": fallback_source,
             "source": fallback_source,
             "status": "error",
-            "error": "Document ingestion failed",
+            **({"code": "conflict", "error": "同一路径的文件已变化，请刷新后重新选择处理方式。"}
+               if document.get("error_type") == "UploadConflict" else {"error": "Document ingestion failed"}),
         }
     return {
         "filename": fallback_source,
         "source": document.get("source", fallback_source),
         "document_id": document.get("document_id"),
+        **({"version_id": document["version_id"]} if document.get("version_id") else {}),
         "chunks": document.get("chunks", 0),
         "status": document.get("status", "error"),
         "change_type": document.get("change_type"),
@@ -30,6 +32,7 @@ def ingest_document(
     file_path: str,
     original_filename: str,
     relative_path: str | None = None,
+    expected_version: str = "new",
 ) -> dict:
     source = normalize_upload_relative_path(
         relative_path,
@@ -40,6 +43,7 @@ def ingest_document(
         collection_name=None,
         batch_size=settings.embedding_batch_size,
         source_map={file_path: source},
+        upload_guards={file_path: (expected_version, None)},
         origin="upload",
     )
     documents = result.get("documents") or []
@@ -72,6 +76,8 @@ def ingest_documents(files: list[dict[str, str]]) -> list[dict]:
         collection_name=None,
         batch_size=settings.embedding_batch_size,
         source_map=source_map,
+        upload_guards={item["file_path"]: (item.get("expected_version", "new"), item.get("copy_from"))
+                       for item in files},
         origin="upload",
         max_workers=settings.upload_ingestion_concurrency,
         continue_on_error=True,

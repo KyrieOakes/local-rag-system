@@ -4,7 +4,8 @@ import time
 from dataclasses import dataclass
 
 from app.rag.clarification import ask, suggested_label
-from app.rag.evidence_evaluator import Citation, Decision, evaluate
+from app.rag.recognition import next_cue
+from app.rag.evidence_evaluator import Citation, Decision, evaluate, scope_choice
 from app.schemas.clarification import RecoveryResult, RecoveryTask
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,8 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
     task.revision += 1
     previous = task.pending
     task.pending = None
+    task.proposed_option = None
+    task.alternative = None
     result = initial
     actions = []
     while True:
@@ -32,7 +35,9 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
         allowed = [g for g in result.candidates if g.group_id not in task.excluded_groups
                    and (task.selected_group is None or task.selected_group == g.group_id)]
         result = result.model_copy(update={"candidates": allowed})
-        decision = decide(result)
+        # Identifying the right record precedes checking facts within it.
+        # Selected groups and explicit comparisons do not need this check.
+        decision = scope_choice(result) or decide(result)
         logger.info("Recall action=%s reason=%s groups=%d refs=%s asks=%d retries=%d elapsed_ms=%d",
                     decision.action, decision.reason, len(allowed),
                     [c.evidence.evidence_id for c in decision.citations],
@@ -58,7 +63,10 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
             task.clarification_count += 1
             task.status = "WAITING_FOR_USER"
             task.pending = ask(task, decision)
+            task.alternative = next_cue(task.pending, result)
+            task.pending.has_alternative = task.alternative is not None
             if suggestion:
+                task.proposed_option = next(o.option_id for o in task.pending.options if o.label == suggestion)
                 task.pending.question = f"补充的线索更接近「{suggestion}」。要按这一项查吗？"
             return Outcome(task, result, task.pending.question, (), actions + ["CLARIFY"])
     if decision.action == "ANSWER":
@@ -67,8 +75,12 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
             answer = "\n\n".join(decision.statements)
         else:
             answer = "\n\n".join(f"「{c.quote}」" for c in decision.citations)
+            if decision.rewrite_failed:
+                answer = "没能核实完整的转述，以下是相关原文摘录。\n\n" + answer
         return Outcome(task, result, answer, decision.citations, actions + ["ANSWER"])
     task.status = "INSUFFICIENT"
+    if decision.reason == "conflict" and decision.statements:
+        return Outcome(task, result, decision.statements[0], decision.citations, actions + ["INSUFFICIENT"])
     answer = "现有原文不足以确认你问的事实。可以补充当时讨论的业务、时间或关键词。"
     if previous and task.selected_group:
         option = next((o for o in previous.options if o.group_id == task.selected_group), None)

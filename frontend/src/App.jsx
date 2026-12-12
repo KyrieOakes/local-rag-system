@@ -1,24 +1,33 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { currentModel, listDocuments } from "./api";
 import { modelLabel } from "./presentation";
+import { detectMode } from "./workspace/brief";
+import { ReadingContext } from "./components/readingContext";
 import useChat from "./useChat";
 import { IconButton } from "./components/Dialog";
 import Sidebar, { HistorySearch } from "./components/Sidebar";
-import { Library, Upload } from "./components/Library";
+import { Library } from "./components/Library";
+import Upload from "./components/Upload";
+import { collectDroppedEntries } from "./folderUpload";
+import { choiceContext, previousUpload, uploadContext } from "./uploadChat";
 import Settings from "./components/Settings";
-import { Composer, Suggestions } from "./components/Composer";
+import { Composer } from "./components/Composer";
 import Thread from "./components/Thread";
 import Icon from "./components/Icon";
+import Discovery from "./workspace/Discovery";
+import useCatalogue from "./workspace/useCatalogue";
 import "./App.css";
 
 const EvaluationPage = lazy(() => import("./evaluation/EvaluationPage"));
-const onEvaluation = () => window.location.hash === "#/evaluation";
+const WorkspacePage = lazy(() => import("./workspace/WorkspacePage"));
+const route = () => window.location.hash;
+
 function subscribePage(listener) {
   window.addEventListener("hashchange", listener);
   return () => window.removeEventListener("hashchange", listener);
 }
 
-const projects = import.meta.env.VITE_MEMORY_PROJECTS === "true";
+
 
 function useMedia(query) {
   const media = useMemo(() => {
@@ -51,14 +60,20 @@ function Drawer({ children, onClose }) {
 
 export default function App() {
   const chat = useChat();
-  const evaluation = useSyncExternalStore(subscribePage, onEvaluation);
+  const hash = useSyncExternalStore(subscribePage, route);
+  const evaluation = hash === "#/evaluation";
+  const workbench = hash === "#/workspace" || hash.startsWith("#/workspace/");
+  const inChat = !evaluation && !workbench;
   useEffect(() => {
-    document.title = evaluation ? "评估 · Local RAG" : "个人知识库 · Local RAG";
-  }, [evaluation]);
+    document.title = evaluation ? "评估 · Local RAG" : workbench ? "工作台 · Local RAG" : "个人知识库 · Local RAG";
+  }, [evaluation, workbench]);
   const inputRef = useRef(null);
   const [input, setInput] = useState("");
   const [force, setForce] = useState(false);
   const [panel, setPanel] = useState("");
+  const [fileHover, setFileHover] = useState(false);
+  const [initialDrop, setInitialDrop] = useState(null);
+  const [freshBatch, setFreshBatch] = useState(null);
   const [model, setModel] = useState(null);
   const [status, setStatus] = useState("checking");
   const [documents, setDocuments] = useState({ items: [], pending: true });
@@ -69,6 +84,9 @@ export default function App() {
   const dark = theme === "dark" || (theme === "auto" && darkSystem);
   const home = chat.messages.length === 0 && !chat.loading;
   const docRequest = useRef(0);
+  const requestedBrief = inChat && !chat.pending && !chat.busy ? detectMode(input) : null;
+  const catalogue = useCatalogue(documents, inChat || workbench);
+
 
   async function refreshDocuments() {
     const revision = ++docRequest.current;
@@ -112,24 +130,72 @@ export default function App() {
     localStorage.setItem("rag.theme", theme);
   }, [theme, dark]);
 
+  useEffect(() => {
+    let depth = 0;
+    const isFiles = e => Array.from(e.dataTransfer?.types || []).includes("Files");
+    const blocked = () => document.querySelector("dialog[open]:not(.managed)");
+    function enter(e) {
+      if (!isFiles(e) || blocked()) return;
+      if (++depth === 1) setFileHover(true);
+    }
+    function leave() {
+      if (--depth <= 0) { depth = 0; setFileHover(false); }
+    }
+    function over(e) {
+      if (isFiles(e)) e.preventDefault();
+    }
+    function drop(e) {
+      depth = 0;
+      setFileHover(false);
+      if (!isFiles(e)) return;
+      e.preventDefault();
+      if (blocked()) return;
+      setInitialDrop(collectDroppedEntries(e.dataTransfer).catch(() => []));
+      refreshDocuments();
+      setPanel("upload");
+    }
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   function close() { setPanel(""); }
   function open(name) {
-    if (name === "evaluation") {
+    if (name === "evaluation" || name === "workspace") {
       close();
-      window.location.hash = "/evaluation";
+      window.location.hash = "/" + name;
       return;
     }
-    if (name === "library") refreshDocuments();
+    if (name === "upload") setInitialDrop(null);
+    if (name === "library" || name === "upload") refreshDocuments();
     setPanel(name);
   }
 
   function returnToChat() {
     close();
-    if (evaluation) window.location.hash = "/";
+    if (!inChat) window.location.hash = "/";
+  }
+
+  function prefill(text) {
+    returnToChat();
+    setInput(prev => prev.trim() && prev !== text ? prev.trimEnd() + "\n" + text : text);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
+    });
   }
 
   function newChat() {
     if (chat.loading) return;
+    setFreshBatch(null);
     returnToChat();
     setInput("");
     chat.reset();
@@ -138,13 +204,30 @@ export default function App() {
 
   function navigate(id) {
     returnToChat();
-    if (evaluation && chat.conversationId === id) return;
+    setFreshBatch(null);
+    if (!inChat && chat.conversationId === id) return;
     setInput("");
     chat.select(id);
   }
 
-  function send(text = input, feedback) {
-    if (!chat.send(text, feedback, force)) return;
+  const remote = model?.provider === "cloud";
+  const upload = uploadContext(input, freshBatch, previousUpload(chat.messages), remote);
+
+  function summarize(batchId, position) {
+    const selection = Array.isArray(position) ? position.map(i => `第 ${i} 份`).join("、") : `第 ${position} 份`;
+    const question = position ? `请总结这批上传的${selection}文件。` : "我刚才上传了什么？帮我总结一下。";
+    if (chat.send(question, undefined, false, { batchId, allowRemote: remote })) {
+      setInitialDrop(null);
+      setFreshBatch(null);
+      returnToChat();
+    }
+  }
+
+  function send(text = input, feedback, allowFields = false) {
+    const context = feedback ? choiceContext(chat.pending?.clarification, feedback, remote) : text === input ? upload : undefined;
+    const consent = !!(context?.privateRead && remote && allowFields);
+    if (!chat.send(text, feedback, force, { ...context, allowFields: consent })) return;
+    setFreshBatch(null);
     if (!feedback) setInput("");
     if (!mobile) requestAnimationFrame(() => inputRef.current?.focus());
   }
@@ -165,11 +248,13 @@ export default function App() {
   });
 
   const label = modelLabel(model) || (status === "checking" ? "连接中…" : "未连接");
-  const sidebar = <Sidebar chat={chat} evaluation={evaluation} mobile={mobile} open={open} onClose={close}
+  const sidebar = <Sidebar chat={chat} evaluation={evaluation} workbench={workbench} mobile={mobile} open={open} onClose={close}
     count={documents.pending || documents.failed ? null : documents.items.length}
     model={label} status={status} onNew={newChat} onSelect={navigate} />;
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
     onSend={send} onStop={chat.stop} onUpload={() => open("upload")}
+    brief={requestedBrief} groups={catalogue.groups} uploadDisclosure={upload.allowRemote}
+    formDisclosure={remote && upload.privateRead}
     waiting={!!chat.pending} force={force} setForce={setForce}/>;
   // Discard the drawer when the persistent desktop navigation takes over.
   if (!mobile && panel === "drawer") setPanel("");
@@ -187,6 +272,7 @@ export default function App() {
   const title = chat.conversations.find(c => c.id === chat.conversationId)?.title || chat.messages[0]?.content;
 
   return (
+    <ReadingContext.Provider value={{ prefill, groups: catalogue.groups, documents: documents.items, label, remote: model?.provider === "cloud" }}>
     <div className={`workspace ${hidden ? "collapsed" : ""}`}>
       {!mobile && <aside inert={collapsed}>{sidebar}</aside>}
       {mobile && panel === "drawer" && <Drawer onClose={close}>{sidebar}</Drawer>}
@@ -195,7 +281,14 @@ export default function App() {
           <EvaluationPage sideButton={sideButton} themeButton={themeButton} onBack={returnToChat} />
         </Suspense>
       </main>}
-      <main hidden={evaluation} className={home ? "home" : "chat"}>
+      {workbench && <main className="workbench">
+        <Suspense fallback={<div className="loading" role="status">正在打开工作台…</div>}>
+          <WorkspacePage catalogue={catalogue} groupId={hash.split("/")[2]} brief={hash.split("/")[3]} onRefresh={refreshDocuments}
+            onUpload={() => open("upload")} onAsk={prefill} onBack={returnToChat}
+            sideButton={sideButton} themeButton={themeButton}/>
+        </Suspense>
+      </main>}
+      <main hidden={!inChat} className={home ? "home" : "chat"}>
         <header className="topbar">
           {sideButton}
           {hidden && <IconButton label="新建对话" name="compose" onClick={newChat}/>}
@@ -217,27 +310,31 @@ export default function App() {
               <h1>想找回哪段记忆？</h1>
               <p>说说你还记得的细节，我来帮你查找原文。</p>
               {composer}
-              <Suggestions projects={projects} onSelect={text => {
-                setInput(text);
-                inputRef.current.focus();
-                inputRef.current.setSelectionRange(text.length, text.length);
-              }}/>
+              {inChat && <Discovery catalogue={catalogue} onSelect={prefill}
+                onWorkspace={() => open("workspace")} onUpload={() => open("upload")}
+                onRefresh={refreshDocuments} editing={Boolean(input.trim())}/>}
             </section>
           </div>
         ) : chat.loading ? <div className="loading" role="status">正在打开对话…</div> : (
           <>
             <Thread messages={chat.messages} pending={chat.pending} busy={chat.busy}
-              onSelect={send} key={chat.messages[0]?.id}/>
+              onSelect={send} onSummary={summarize} key={chat.messages[0]?.id}/>
             {composer}
           </>
         )}
-        <footer className="disclaimer">回答由 AI 生成，请以原文为准</footer>
+        <footer className="disclaimer">AI 辅助回答，请以原文为准</footer>
       </main>
       {panel === "library" && <Library documents={documents} refresh={refreshDocuments}
         onClose={close} onUpload={() => open("upload")}/>}
-      {panel === "upload" && <Upload onClose={close} onUpdate={refreshDocuments}/>}
+      {fileHover && !panel && <div className="file-drop-shade" role="status">
+        <Icon name="upload" size={30}/>松开以添加文件或文件夹
+      </div>}
+      {panel === "upload" && <Upload documents={documents} initialDrop={initialDrop}
+        remote={remote} onRecorded={setFreshBatch} onSummary={chat.loading || chat.busy ? null : summarize}
+        onClose={() => { setInitialDrop(null); close(); }} onUpdate={refreshDocuments} onWorkspace={() => open("workspace")}/>}
       {panel === "search" && <HistorySearch items={chat.conversations} onClose={close} onSelect={navigate}/>}
       {panel === "settings" && <Settings theme={theme} onTheme={setTheme} setStatus={setStatus} setModel={setModel} onClose={close}/>}
     </div>
+    </ReadingContext.Provider>
   );
 }

@@ -3,7 +3,8 @@ import { getConversation, listConversations, deleteConversation, queryRagStream 
 import { markProgressError, errorText, upsertProgressStep } from "./streamPresentation";
 import { recentHistory } from "./presentation";
 
-const pendingKey = import.meta.env.VITE_MEMORY_PROJECTS === "true"
+const pendingKey = import.meta.env.VITE_WORKSPACE_DEMO === "true" ? "localrag.pendingWorkspace"
+  : import.meta.env.VITE_MEMORY_PROJECTS === "true"
   ? "localrag.pendingProject" : "localrag.pendingConversation";
 
 function historyMessages(conv) {
@@ -56,11 +57,13 @@ export default function useChat() {
 
   const last = messages.findLast(m => m.role === "assistant" && !m.failed);
   const pending = last?.clarification ? last : null;
+  const readingUpload = last?.routing?.startsWith("upload") && last.sources?.length > 0
+    && !last.progressSteps?.some(step => step.phase === "finalizing" && step.state === "warning");
   useEffect(() => {
     if (loading || busy) return;
-    if (conversationId && pending) sessionStorage.setItem(pendingKey, conversationId);
+    if (conversationId && (pending || readingUpload)) sessionStorage.setItem(pendingKey, conversationId);
     else sessionStorage.removeItem(pendingKey);
-  }, [conversationId, pending, loading, busy]);
+  }, [conversationId, pending, readingUpload, loading, busy]);
 
   function reset() {
     active.current?.abort();
@@ -98,7 +101,7 @@ export default function useChat() {
     }
   }
 
-  function send(raw, feedback, force) {
+  function send(raw, feedback, force, upload) {
     const text = raw.trim();
     if (!text || busy || loading || active.current) return false;
     const prefix = !feedback && text.startsWith("@rag");
@@ -128,7 +131,7 @@ export default function useChat() {
     }
 
     queryRagStream({
-      question, conversationId, feedback, forceRag: prefix || force,
+      question, conversationId, feedback, forceRag: prefix || force, upload,
       signal: request.signal, history: recentHistory(messages),
     }, {
       onRouting({ routing, conversation_id }) {

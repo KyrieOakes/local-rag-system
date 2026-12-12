@@ -21,6 +21,7 @@ STEP 6 — 组装响应 + 记录日志
 import asyncio
 import json
 import logging
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -47,6 +48,8 @@ from app.rag.query_logger import log_rag_query
 from app.rag.reranker import build_rerank_candidates, get_reranker
 from app.rag.retriever import retrieve_relevant_documents
 from app.schemas.rag import QueryResponse, SourceChunk
+from app.services import document_catalog, document_tasks, recent_uploads
+from app.services.workspace import lookup, reading
 
 logger = logging.getLogger(__name__)
 
@@ -228,6 +231,8 @@ def _build_sources(retrieved_results: list) -> list[SourceChunk]:
     return [
         SourceChunk(
             content=document.page_content,
+            document_id=document.metadata.get("document_id"),
+            version_id=document.metadata.get("version_id"),
             source=document.metadata.get("source"),
             file_name=document.metadata.get("file_name"),
             file_path=document.metadata.get("file_path"),
@@ -250,7 +255,28 @@ def _iter_text_chunks(
         yield text[start:start + chunk_chars]
 
 
-def _recover(processed, top_k):
+def _local_route(question, conversation_id, feedback):
+    # Resolve a pending choice first, even if its label looks like a question.
+    resumed = resume(conversation_id, question, feedback)
+    return resumed or (lookup.route(question, conversation_id) if enabled() else None)
+
+
+def _routing_history(memory):
+    return dict(history=memory.messages, conversation_summary=memory.summary,
+                pending_history=getattr(memory, "pending_messages", []))
+
+
+def _filter_for_answer(cid, results):
+    hits = list(results)
+    if not hits or reading.on_device():
+        return hits
+    protected = get_conversation_store().form_document_ids(cid) if cid else set()
+    return document_catalog.general_hits(hits, protected)
+
+
+def _recover(processed, top_k, cid=None):
+    if "lookup" in processed:
+        return lookup.answer(processed["lookup"])
     if "outcome" in processed:
         return processed["outcome"]
     task = processed.get("task") or RecoveryTask(
@@ -264,6 +290,7 @@ def _recover(processed, top_k):
             question=text, top_k=plan.width, group_id=state.selected_group,
             excluded_groups=tuple(state.excluded_groups),
         )
+        hits = _filter_for_answer(cid, hits)
         if plan.should_rerank(len(hits)):
             try:
                 hits = _rerank_results(text, hits, len(hits), True)
@@ -284,6 +311,7 @@ def _commit_recovery(outcome, cid, turn_id, question):
     verify_versions(task.collection, refs)
     sources = [
         SourceChunk(content=c.evidence.content, source=c.evidence.source,
+                    document_id=c.evidence.document_id, version_id=c.evidence.version_id,
                     group_id=c.group_id, evidence_id=c.evidence.evidence_id,
                     claim_index=c.claim_index, quote=c.quote, utterance=c.evidence.utterance, page=c.evidence.page,
                     chunk_index=c.evidence.chunk_index)
@@ -301,6 +329,61 @@ def _commit_recovery(outcome, cid, turn_id, question):
                          clarification=task.pending, action=outcome.actions[-1])
 
 
+def _scope_event(outcome):
+    """Report the evidence available to this turn, never a made-up score."""
+    task = outcome.task
+    action = outcome.actions[-1]
+    count = len(outcome.result.candidates)
+    clues = "、".join(task.query.known_clues[:3])
+    detail = f"已知线索“{clues}”。" if clues else ""
+    if task.pending:
+        message = "需要你确认"
+        count = len(task.pending.options)
+        detail += f"有 {count} 个候选。先确认你指的是哪一个，再回答。"
+    elif action == "CANCELLED":
+        message = "已停止查找"
+    elif action == "ANSWER":
+        message = "已核对原文"
+        if task.selected_group:
+            detail = "只在你选中的记录里查找。"
+        else:
+            detail += f"核对了 {count} 组候选，答案附有 {len(outcome.citations)} 处原文。"
+    else:
+        message = "依据不足"
+        detail += f"核对了 {count} 组候选，仍无法确认。"
+    return _status_event("scope", "completed", message, detail=detail, action=action, candidate_count=count)
+
+
+def _upload_reply(reply, conversation_id, turn_id, question, request):
+    task = request.transition
+    reading = request.task in {"summary", "question", "extract"}
+    if task and getattr(reply, "partial", False):
+        task = task.model_copy(update={"status": "PARTIAL"})
+    elif task and task.status == "COMPLETED" and reading and not reply.verified:
+        # Confirming a file is not confirmation of the fact being asked about.
+        task = task.model_copy(update={"status": "INSUFFICIENT"})
+    if task:
+        saved = get_conversation_store().save_exchange(
+            conversation_id=conversation_id, user_message=question, assistant_message=reply.text,
+            sources=[s.model_dump() for s in reply.sources], routing=reply.routing, turn_id=turn_id, task=task,
+        )
+        if not saved:
+            raise RuntimeError("Document choice was not persisted")
+        notify_memory_worker()
+    else:
+        saved = _persist_completed_exchange(
+            conversation_id, question, reply.text, reply.sources, reply.routing, turn_id,
+        )
+    action = "INSUFFICIENT" if request.task == "no_match" else None
+    if reading and request.scope:
+        action = "ANSWER" if reply.verified else "INSUFFICIENT"
+    if task:
+        action = "CLARIFY" if task.pending else "ANSWER" if task.status == "COMPLETED" else task.status
+    return QueryResponse(question=question, answer=reply.text, sources=reply.sources,
+                         conversation_id=conversation_id, routing=reply.routing, conversation_persisted=saved,
+                         clarification=task.pending if task else None, action=action)
+
+
 def query_rag(
     question: str,
     top_k: int = 5,
@@ -309,6 +392,9 @@ def query_rag(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ) -> QueryResponse:
     """用户正在进行实时 RAG 查询的时候，让后台 Memory 工作暂时不要抢推理资源"""
     with inference_coordinator.interactive():
@@ -319,6 +405,9 @@ def query_rag(
             history=history,
             force_rag=force_rag,
             feedback=feedback,
+            upload_batch_id=upload_batch_id,
+            allow_remote_upload=allow_remote_upload,
+            allow_remote_fields=allow_remote_fields,
             turn_id=turn_id,
         )
 
@@ -331,12 +420,22 @@ def _query_rag_impl(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ) -> QueryResponse:
     total_start = time.perf_counter()
     stage_timings: dict[str, float] = {}
     history = history or []
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
+
+    request = document_tasks.route(
+        question, conversation_id, batch_id=upload_batch_id, allow_remote=allow_remote_upload,
+        allow_fields=allow_remote_fields, feedback=feedback,
+    )
+    if request:
+        return _upload_reply(document_tasks.execute(request), conversation_id, turn_id, question, request)
 
     context_start = time.perf_counter()
     memory = resolve_conversation_memory(conversation_id, history)
@@ -350,11 +449,8 @@ def _query_rag_impl(
     # STEP 2 — Query processing + RAG routing gate
     step2_start = time.perf_counter()
     logger.info("[RAG][STEP 2] Query processing + routing 开始")
-    processed = resume(conversation_id, question, feedback) or process_query(
-        question,
-        history=routing_memory.messages,
-        conversation_summary=routing_memory.summary,
-        pending_history=getattr(routing_memory, "pending_messages", []),
+    processed = _local_route(question, conversation_id, feedback) or process_query(
+        question, **_routing_history(routing_memory),
     )
     stage_timings["routing"] = time.perf_counter() - step2_start
 
@@ -408,7 +504,7 @@ def _query_rag_impl(
         return response
 
     if enabled() and processed.get("recovery"):
-        return _commit_recovery(_recover(processed, top_k), conversation_id, turn_id, question)
+        return _commit_recovery(_recover(processed, top_k, conversation_id), conversation_id, turn_id, question)
 
     # RAG path — full pipeline
     retrieval_query = processed["rewritten_query"] or question
@@ -428,6 +524,7 @@ def _query_rag_impl(
         question=retrieval_query,
         top_k=retrieval_k,
     )
+    retrieved_results = _filter_for_answer(conversation_id, retrieved_results)
     step3_elapsed = time.perf_counter() - step3_start
     stage_timings["retrieval"] = step3_elapsed
     logger.info("[RAG][STEP 3] 一阶检索完成，命中 %d 条，耗时 %.3fs", len(retrieved_results), step3_elapsed)
@@ -526,6 +623,32 @@ def _sse_event(event: str, data: dict | str) -> str:
     return f"event: {event}\ndata: {payload}\n\n"
 
 
+async def _upload_events(request):
+    """Emit real per-file progress. Never stream unvalidated drafts."""
+    loop = asyncio.get_running_loop()
+    queue = asyncio.Queue()
+    cancelled = threading.Event()
+
+    def update(done, total):
+        if not cancelled.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, (done, total))
+
+    work = asyncio.create_task(asyncio.to_thread(
+        document_tasks.execute, request, progress=update, cancelled=cancelled,
+    ))
+    work.add_done_callback(lambda _: queue.put_nowait(None))
+    try:
+        while (progress := await queue.get()) is not None:
+            done, total = progress
+            yield _status_event("reading", "running", f"已处理 {done} / {total} 份",
+                                completed_files=done, total_files=total)
+        yield await work
+    finally:
+        cancelled.set()
+        if not work.done():
+            work.cancel()
+
+
 async def query_rag_stream(
     question: str,
     top_k: int = 5,
@@ -534,6 +657,9 @@ async def query_rag_stream(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ):
     """Stream one interactive query while background memory work stays idle."""
     with inference_coordinator.interactive():
@@ -544,6 +670,9 @@ async def query_rag_stream(
             history=history,
             force_rag=force_rag,
             feedback=feedback,
+            upload_batch_id=upload_batch_id,
+            allow_remote_upload=allow_remote_upload,
+            allow_remote_fields=allow_remote_fields,
             turn_id=turn_id,
         ):
             yield event
@@ -557,6 +686,9 @@ async def _query_rag_stream_impl(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ):
     """Async generator that yields SSE-formatted events for streaming RAG responses."""
     total_start = time.perf_counter()
@@ -564,6 +696,64 @@ async def _query_rag_stream_impl(
     history = history or []
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
+
+    try:
+        request = await asyncio.to_thread(
+            document_tasks.route, question, conversation_id, batch_id=upload_batch_id,
+            allow_remote=allow_remote_upload,
+            allow_fields=allow_remote_fields, feedback=feedback,
+        )
+        if request:
+            start = time.perf_counter()
+            if request.explanation:
+                waiting = request.task == "clarify_documents"
+                scope_label = {"clarify_documents": "需要你确认", "end_selection": "已停止查找", "no_match": "没有匹配的文件"}
+                if waiting:
+                    count = len(request.transition.pending.options)
+                elif request.transition and request.transition.document_plan:
+                    count = len(request.transition.document_plan.documents)
+                else:
+                    count = len(request.scope)
+                yield _status_event("scope", "completed", scope_label.get(request.task, "已核对范围"),
+                                    elapsed_seconds=start - total_start, detail=request.explanation,
+                                    candidate_count=count, needs_confirmation=waiting)
+            phase = "reading" if request.task in {"summary", "question", "extract"} else "uploads"
+            if request.task not in {"clarify_documents", "end_selection", "no_match"}:
+                message = "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…"
+                yield _status_event(phase, "running", "正在逐项整理字段…" if request.task == "extract" else message)
+            async for event in _upload_events(request):
+                if isinstance(event, recent_uploads.Reply):
+                    reply = event
+                else:
+                    yield event
+            response = await asyncio.to_thread(_upload_reply, reply, conversation_id, turn_id, question, request)
+            yield _sse_event("routing", {"routing": reply.routing, "conversation_id": conversation_id})
+            if request.task not in {"clarify_documents", "end_selection", "no_match"}:
+                progress = "已核对上传记录" if phase == "uploads" else "已按文件版本核对"
+                if request.task == "extract":
+                    progress = "已逐项核对可读原文"
+                if response.action == "PARTIAL":
+                    progress = "已整理可核对的部分"
+                if phase == "reading" and not reply.verified:
+                    progress = "仅提供原文摘录" if any(s.quote for s in reply.sources) else "依据不足"
+                yield _status_event(phase, "completed", progress, elapsed_seconds=time.perf_counter() - start,
+                                    action=response.action)
+            for part in _iter_text_chunks(reply.text):
+                yield _sse_event("token", part)
+                await asyncio.sleep(0)
+            if response.clarification:
+                yield _sse_event("clarification", response.clarification.model_dump())
+            yield _sse_event("sources", [s.model_dump() for s in response.sources])
+            yield _sse_event("done", dict(elapsed_ms=round(1000 * (time.perf_counter() - total_start)),
+                                          conversation_persisted=response.conversation_persisted, action=response.action))
+            return
+    except StaleChoice as exc:
+        yield _sse_event("error", dict(message=str(exc), phase="clarification"))
+        return
+    except Exception:
+        logger.exception("Upload scope resolution failed")
+        yield _sse_event("error", dict(message="没能确认文件范围，请刷新会话后重试。", phase="clarification"))
+        return
 
     yield _status_event(
         "memory",
@@ -647,16 +837,10 @@ async def _query_rag_stream_impl(
     )
     routing_start = time.perf_counter()
     try:
-        resumed = None
+        local = None
         if enabled() or feedback:
-            resumed = await asyncio.to_thread(resume, conversation_id, question, feedback)
-        processed = resumed or await asyncio.to_thread(
-            process_query,
-            question,
-            history=routing_memory.messages,
-            conversation_summary=routing_memory.summary,
-            pending_history=getattr(routing_memory, "pending_messages", []),
-        )
+            local = await asyncio.to_thread(_local_route, question, conversation_id, feedback)
+        processed = local or await asyncio.to_thread(process_query, question, **_routing_history(routing_memory))
         stage_timings["routing"] = time.perf_counter() - routing_start
     except asyncio.CancelledError:
         logger.info(
@@ -709,12 +893,20 @@ async def _query_rag_stream_impl(
     yield _sse_event("routing", {"routing": routing, "conversation_id": conversation_id})
 
     if enabled() and processed.get("recovery"):
-        yield _status_event("retrieval", "running", "正在核对候选原文…")
+        checking = "lookup" in processed
+        started = time.perf_counter()
+        yield _status_event("retrieval", "running", "正在核对项目记录…" if checking else "正在核对候选原文…")
         try:
-            outcome = await asyncio.to_thread(_recover, processed, top_k)
+            outcome = await asyncio.to_thread(_recover, processed, top_k, conversation_id)
             status = {"ANSWER": "已核对回答依据", "CLARIFY": "找到多个可能的来源",
                       "INSUFFICIENT": "暂未找到足够依据", "CANCELLED": "已结束查找"}
-            yield _status_event("retrieval", "completed", status[outcome.actions[-1]])
+            if checking and outcome.citations and outcome.actions[-1] == "INSUFFICIENT":
+                status["INSUFFICIENT"] = "项目记录仍需核对"
+            yield _status_event("retrieval", "completed", status[outcome.actions[-1]],
+                                elapsed_seconds=time.perf_counter() - started,
+                                detail="按项目时间线核对，本次未调用模型" if checking else None)
+            if not checking:
+                yield _scope_event(outcome)
             for part in _iter_text_chunks(outcome.answer):
                 yield _sse_event("token", part)
                 await asyncio.sleep(0)
@@ -865,7 +1057,7 @@ async def _query_rag_stream_impl(
             question=retrieval_query,
             top_k=retrieval_k,
         )
-        retrieved_results = list(retrieved_results)
+        retrieved_results = await asyncio.to_thread(_filter_for_answer, conversation_id, retrieved_results)
     except asyncio.CancelledError:
         logger.info(
             "SSE request cancelled during retrieval conversation=%s",

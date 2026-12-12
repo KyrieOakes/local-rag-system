@@ -27,12 +27,28 @@ def current(conn, cid):
     return (row[0], task) if task.pending else (None, None)
 
 
+def document_turn(conn, cid, *, before=None):
+    """A completed form may continue only if it is the immediately preceding turn."""
+    row = conn.execute(
+        """SELECT task FROM clarification_sessions WHERE conversation_id=? AND assistant_id=(
+            SELECT MAX(id) FROM messages WHERE conversation_id=? AND role='assistant'
+            AND (? IS NULL OR id < ?))""", (cid, cid, before, before)
+    ).fetchone()
+    if row:
+        task = RecoveryTask.model_validate_json(row[0])
+        if task.document_plan and task.status in {"WAITING_FOR_USER", "COMPLETED", "PARTIAL", "INSUFFICIENT"}:
+            return task
+    return None
+
+
 def transition(conn, cid, assistant_id, task, now):
     _, old = current(conn, cid)
+    if task and task.document_plan and task.revision > 1:
+        old = document_turn(conn, cid, before=assistant_id)
     if task is None:
         if not old:
             return
-        task = old.model_copy(update=dict(pending=None, status="CANCELLED", revision=old.revision+1))
+        task = old.model_copy(update=dict(pending=None, alternative=None, status="CANCELLED", revision=old.revision+1))
     elif task.revision > 1 and (
         not old or old.session_id != task.session_id or old.revision != task.revision - 1
         or old.collection != task.collection

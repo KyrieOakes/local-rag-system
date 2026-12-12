@@ -1,0 +1,509 @@
+{
+  "schema": 2,
+  "appTree": "788b5e1c1dc2",
+  "fixture": "70421b22dbd4e1ca13ff3a2ef682fc8de290131cf431595290318e0b06e70fa3",
+  "date": "2026-12-12",
+  "provider": "cloud",
+  "model": "deepseek-v4-flash",
+  "documents": 8,
+  "projects": 3,
+  "cases": [
+    {
+      "id": "organize",
+      "title": "让八份资料按项目自动归组",
+      "area": "find",
+      "type": "task",
+      "checks": [
+        {
+          "label": "三个主题与各自的文件一一对应",
+          "ok": true
+        },
+        {
+          "label": "两个银行项目互相关联，书屋独立",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 9
+    },
+    {
+      "id": "ideas",
+      "title": "推荐问题能追溯到对应项目",
+      "area": "find",
+      "type": "task",
+      "checks": [
+        {
+          "label": "三组都有可用问题",
+          "ok": true
+        },
+        {
+          "label": "三组关键词来自对应材料",
+          "ok": true
+        },
+        {
+          "label": "云端模式未自动请求文档推荐",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 1
+    },
+    {
+      "id": "payment",
+      "title": "凭收银现场的线索找回支付方案",
+      "area": "recover",
+      "type": "task",
+      "checks": [
+        {
+          "label": "首先澄清，候选涵盖两个不同的银行项目",
+          "ok": true
+        },
+        {
+          "label": "顺序与项目不变，文字不同且逐一来自原文",
+          "ok": true
+        },
+        {
+          "label": "仅凭第二轮显示的线索即可唯一选择",
+          "ok": true
+        },
+        {
+          "label": "回答包含目标方案，所有引文都来自所选项目",
+          "ok": true
+        },
+        {
+          "label": "引用能打开相同版本的完整文档",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 7890
+    },
+    {
+      "id": "ledger",
+      "title": "相同问题，换一条线索找回对账方案",
+      "area": "recover",
+      "type": "task",
+      "checks": [
+        {
+          "label": "首先澄清，候选涵盖两个不同的银行项目",
+          "ok": true
+        },
+        {
+          "label": "顺序与项目不变，文字不同且逐一来自原文",
+          "ok": true
+        },
+        {
+          "label": "仅凭第二轮显示的线索即可唯一选择",
+          "ok": true
+        },
+        {
+          "label": "回答包含目标方案，所有引文都来自所选项目",
+          "ok": true
+        },
+        {
+          "label": "引用能打开相同版本的完整文档",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5019
+    },
+    {
+      "id": "stop",
+      "title": "两次仍记不清，停在两轮以内",
+      "area": "recover",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "首先澄清，候选涵盖两个不同的银行项目",
+          "ok": true
+        },
+        {
+          "label": "顺序与项目不变，文字不同且逐一来自原文",
+          "ok": true
+        },
+        {
+          "label": "旧轮次选择被拒绝",
+          "ok": true
+        },
+        {
+          "label": "第二次仍记不清便停止，未强行给出方案",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 2811
+    },
+    {
+      "id": "order",
+      "title": "还原提议、否决、决定与延期",
+      "area": "timeline",
+      "type": "task",
+      "checks": [
+        {
+          "label": "记录日有序，四类事件的日期与人工预期一致",
+          "ok": true
+        },
+        {
+          "label": "每条节点的字符位置都能还原原句",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 6
+    },
+    {
+      "id": "dates",
+      "title": "区分目标日期、记录日期与无日期便签",
+      "area": "timeline",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "四月十五日改至五月一日，五月一日没有被当作会议日",
+          "ok": true
+        },
+        {
+          "label": "没有为现场便签虚构日期",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 0
+    },
+    {
+      "id": "owners",
+      "title": "两份记录写了不同的验收负责人",
+      "area": "review",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "保留两种写法和两个出处，不自动取更晚的文件",
+          "ok": true
+        },
+        {
+          "label": "加入另一个项目后，负责人不会串到同一冲突中",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 7
+    },
+    {
+      "id": "foreign",
+      "title": "拒绝失效或越界的个人选择",
+      "area": "review",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "使用不属于候选项的编号时返回 409",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5
+    },
+    {
+      "id": "chat_date",
+      "title": "在聊天里直接查延期后的上线日期",
+      "area": "timeline",
+      "type": "task",
+      "checks": [
+        {
+          "label": "同时说明原定日期和延期日期，未断言已经上线",
+          "ok": true
+        },
+        {
+          "label": "两份原文分别支持原日期和变动",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 8
+    },
+    {
+      "id": "chat_owner",
+      "title": "省略项目名，追问有分歧的验收负责人",
+      "area": "review",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "接续上轮项目，未擅自认定交接",
+          "ok": true
+        },
+        {
+          "label": "保留两条证据，排除另一项目的人名",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 6
+    },
+    {
+      "id": "chat_switch",
+      "title": "明确改问另一个项目的负责人",
+      "area": "review",
+      "type": "task",
+      "checks": [
+        {
+          "label": "有直接原文时能确定负责人",
+          "ok": true
+        },
+        {
+          "label": "切换成功，不沿用旧项目的冲突",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5
+    },
+    {
+      "id": "chat_unset",
+      "title": "不能把计划试用的月份当作上线日期",
+      "area": "timeline",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "未确定就停下，不套用试用日期或上一项目的安排",
+          "ok": true
+        },
+        {
+          "label": "保留原文中尚未确定的说明",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5
+    },
+    {
+      "id": "explain",
+      "title": "只解释划选的段落",
+      "area": "read",
+      "type": "task",
+      "checks": [
+        {
+          "label": "回答包含待核对的核心信息",
+          "ok": true
+        },
+        {
+          "label": "范围与用户选择一致，偏移可以还原每条引文",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 1422
+    },
+    {
+      "id": "reason",
+      "title": "回到原句核对否决理由",
+      "area": "read",
+      "type": "task",
+      "checks": [
+        {
+          "label": "回答包含待核对的核心信息",
+          "ok": true
+        },
+        {
+          "label": "范围与用户选择一致，偏移可以还原每条引文",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 1053
+    },
+    {
+      "id": "isolation",
+      "title": "用收银记录询问另一个项目的对账方案",
+      "area": "read",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "不借用其他项目的资料作答",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 643
+    },
+    {
+      "id": "versions",
+      "title": "拒绝错版原文或伪造选区",
+      "area": "read",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "版本不匹配返回 409",
+          "ok": true
+        },
+        {
+          "label": "假选区在模型调用前返回 409",
+          "ok": true
+        },
+        {
+          "label": "未同意时不向远程模型发送原文",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 5
+    },
+    {
+      "id": "meeting",
+      "title": "会前带上调整后的日期和个人选择",
+      "area": "brief",
+      "type": "task",
+      "checks": [
+        {
+          "label": "有通过检查的模型整理，且每行都能回到对应节点",
+          "ok": true
+        },
+        {
+          "label": "出现新日期且旧日期不再作为现行计划",
+          "ok": true
+        },
+        {
+          "label": "个人暂用与两种说法同时保留",
+          "ok": true
+        },
+        {
+          "label": "待办能转成问题",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 1973
+    },
+    {
+      "id": "handover",
+      "title": "交接保留已否决方案和待办",
+      "area": "brief",
+      "type": "task",
+      "checks": [
+        {
+          "label": "有通过检查的模型整理，且每行都能回到对应节点",
+          "ok": true
+        },
+        {
+          "label": "出现新日期且旧日期不再作为现行计划",
+          "ok": true
+        },
+        {
+          "label": "保留否决和待办，已被否决的方案不列入备选",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 1374
+    },
+    {
+      "id": "weekly",
+      "title": "只汇报截止日往前七天的事",
+      "area": "brief",
+      "type": "task",
+      "checks": [
+        {
+          "label": "有通过检查的模型整理，且每行都能回到对应节点",
+          "ok": true
+        },
+        {
+          "label": "出现新日期且旧日期不再作为现行计划",
+          "ok": true
+        },
+        {
+          "label": "窗口为三月二十二日至二十八日，未标日期记录不进入草稿",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 2194
+    },
+    {
+      "id": "empty",
+      "title": "没有当周资料时返回空态",
+      "area": "brief",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "不套用其他周的结论",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 6
+    },
+    {
+      "id": "manual",
+      "title": "关闭 AI 仍能整理和核对",
+      "area": "brief",
+      "type": "boundary",
+      "checks": [
+        {
+          "label": "每条内容都来自原句或分歧核对",
+          "ok": true
+        }
+      ],
+      "passed": true,
+      "milliseconds": 6
+    }
+  ],
+  "summary": {
+    "task": [
+      12,
+      12
+    ],
+    "boundary": [
+      10,
+      10
+    ],
+    "total": [
+      22,
+      22
+    ],
+    "areas": {
+      "find": [
+        2,
+        2
+      ],
+      "recover": [
+        3,
+        3
+      ],
+      "timeline": [
+        4,
+        4
+      ],
+      "review": [
+        4,
+        4
+      ],
+      "read": [
+        4,
+        4
+      ],
+      "brief": [
+        5,
+        5
+      ]
+    }
+  },
+  "swapMs": [
+    4,
+    7,
+    5
+  ],
+  "pairs": [
+    {
+      "case": "payment",
+      "target": "青禾收银",
+      "first": "青禾收银",
+      "picked": "青禾收银"
+    },
+    {
+      "case": "ledger",
+      "target": "远帆财务",
+      "first": "青禾收银",
+      "picked": "远帆财务"
+    }
+  ],
+  "reranker": "cross_encoder",
+  "retrieval": "hybrid"
+}

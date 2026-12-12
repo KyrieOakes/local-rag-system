@@ -16,6 +16,9 @@ class DocumentsApiTest(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(app)
 
+    def setUp(self):
+        self.enterContext(patch("app.api.documents.record_upload", return_value="test-batch"))
+
     @patch("app.api.documents.ingest_document")
     @patch("app.api.documents.save_upload_file", new_callable=AsyncMock)
     def test_upload_indexes_document(self, save_upload_mock, ingest_mock):
@@ -405,6 +408,7 @@ class IngestionServiceResponseTest(unittest.TestCase):
                 "/private/data/raw/one.md",
                 "/private/data/raw/two.md",
             ],
+            upload_guards={"/private/data/raw/one.md": ("new", None), "/private/data/raw/two.md": ("new", None)},
             collection_name=None,
             batch_size=settings.embedding_batch_size,
             source_map={
@@ -458,6 +462,7 @@ class IngestionServiceResponseTest(unittest.TestCase):
             collection_name=None,
             batch_size=settings.embedding_batch_size,
             source_map={"/private/data/raw/uuid.md": "guide.md"},
+            upload_guards={"/private/data/raw/uuid.md": ("new", None)},
             origin="upload",
         )
 
@@ -495,6 +500,7 @@ class IngestionServiceResponseTest(unittest.TestCase):
             source_map={
                 "/private/data/raw/uuid.md": "project/backend/README.md"
             },
+            upload_guards={"/private/data/raw/uuid.md": ("new", None)},
             origin="upload",
         )
 

@@ -35,9 +35,26 @@ ADAPTIVE_CLARIFICATION_ENABLED=true
 
 首次搭建可以使用模板中的 dense 索引。已有集合的向量模型、维度和索引结构需要与写入时一致。只换聊天模型无需重新计算向量。修改 `.env` 后重启后端。
 
-### 选用云端聊天
+### 云端生成与本地检索
 
-手动启动时可把 `LLM_PROVIDER` 改为 `cloud`，填写 `CLOUD_LLM_BASE_URL`、`CLOUD_LLM_MODEL` 和 `CLOUD_LLM_API_KEY`。本分支的会议和开发集演示启动器固定使用本地模型。云端聊天可能发送问题、相关上下文和文档片段，密钥只保存在后端。
+工作台快照使用 DeepSeek。已有云端配置时，只需在项目根目录的 `.env` 设置 `LLM_PROVIDER=cloud`，保留本机向量配置和 Qdrant，重启正在运行的后端。单独换聊天模型无需重建索引。首次配置需在本机的 `.env` 或进程环境单独提供 `CLOUD_LLM_API_KEY`，密钥不能放进前端或版本库。
+
+```dotenv
+LLM_PROVIDER=cloud
+CLOUD_LLM_BASE_URL=https://api.deepseek.com
+CLOUD_LLM_MODEL=deepseek-v4-flash
+CLOUD_MEMORY_WORKER_ENABLED=false
+```
+
+使用 `./启动RAG工作台.command --check` 检查服务连通性，再用虚构项目提问验证生成。普通对话可能将问题、相关历史及检索片段发送到云端。原文阅读和关闭 AI 的简报可以在本机完成。
+
+## 用示例项目快速试用
+
+```bash
+python -m scripts.run_memory_demo --workspace
+```
+
+打开 [工作台](http://127.0.0.1:5174/)，对应 API 端口为 8002。首次将 [8 份虚构资料](../examples/workspace) 写入 `workspace_zh_v2`，之后按版本增量检查。启动器指定混合检索和独立会话库。macOS 可双击 [启动RAG工作台.command](../启动RAG工作台.command)。[演示流程](product-v2.md)给出了可以提问的具体例子。
 
 ## 使用自己的文件
 
@@ -79,13 +96,13 @@ python ingest.py --input_dir ./my_documents --collection_name local_rag_docs --b
 
 在 Finder 双击项目根目录的 [启动RAG.command](../启动RAG.command)。启动器会激活 `localrag` 环境，启动 22 场中文会议模式，并在前后端可访问后打开浏览器。保留启动窗口，按 Ctrl+C 可结束本次启动的前后端。再次双击会打开已经运行的页面，不会切换现有服务的数据集。
 
-本机端口离线时会尝试唤起已安装的 Splash、LM Studio 和 Docker Desktop，以及已有的 `local-rag-qdrant` 容器。检查失败时，请确认 Splash 的聊天服务和 LM Studio 的嵌入服务已经打开。脚本不会下载模型、创建环境或重建索引。需要已有的 Conda 环境、Node、前端依赖和对应集合。
+本机端口离线时会尝试唤起已安装的 LM Studio 和 Docker Desktop，以及已有的 Qdrant 容器。只有 local 模式会尝试唤起 Splash。会议版需要已有索引。独立工作台会在首次启动时为示例文件建立单独的索引。
 
 从项目目录运行 `./启动RAG.command --check` 可只检查依赖。停止原服务后运行 `./启动RAG.command --projects` 可改用含模拟项目的开发集合。
 
 ## 启动排查
 
-- `curl http://127.0.0.1:8001/health` 检查进程是否存活。用 `/health/ready` 进一步检查 Qdrant、聊天和向量服务。
+- `curl http://127.0.0.1:8001/health` 检查进程是否存活。用 `/health/ready` 进一步检查 Qdrant、聊天和向量服务。工作台使用对应的 API 端口。
 - 就绪检查返回 503 时，核对模型是否加载、服务 URL、模型 ID 以及 Qdrant 容器。单独查看进程存活无法判断文档是否已入库。
 - 如果页面请求了错误的端口，检查 `frontend/.env` 或命令中的 `VITE_API_BASE_URL`。开发服务器需要重新启动。
 - 本项目面向单机个人使用。云端模式可能发送相关对话和资料片段。请保管好本地配置，避免向浏览器传递模型密钥。

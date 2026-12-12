@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS conversations (
     summary_schema_version INTEGER NOT NULL DEFAULT 0,
     summary_revision INTEGER NOT NULL DEFAULT 0,
     summary_token_count INTEGER NOT NULL DEFAULT 0,
+    summary_uploads_redacted INTEGER NOT NULL DEFAULT 0,
     created_at  REAL NOT NULL,
     updated_at  REAL NOT NULL
 );
@@ -78,6 +79,65 @@ CREATE TABLE IF NOT EXISTS conversation_memory_jobs (
 CREATE INDEX IF NOT EXISTS idx_memory_jobs_due
 ON conversation_memory_jobs(status, available_at);
 """
+
+# A pre-redaction summary may contain a literal local excerpt or filename.
+# Read it as unsummarized only if its covered turns include an upload. For a
+# legacy half-turn cursor check the matching assistant too. A missing cursor
+# gives no trusted boundary. Keep this predicate identical for readers, the
+# compare-and-set write and worker backfill; the stored transcript is untouched.
+_UNSAFE_UPLOAD_SUMMARY = """
+    c.summary_uploads_redacted = 0 AND c.summary <> '' AND EXISTS (
+        SELECT 1 FROM messages a
+        WHERE a.conversation_id = c.id AND a.role = 'assistant'
+          AND a.routing GLOB 'upload*'
+          AND (c.summary_through_message_id = 0 OR a.id <= COALESCE((
+              SELECT MIN(b.id) FROM messages b
+              WHERE b.conversation_id = c.id AND b.role = 'assistant'
+                AND b.id >= c.summary_through_message_id
+          ), c.summary_through_message_id))
+    )
+"""
+
+
+def _history_hint(task_json: str | None, sources_json: str | None) -> dict:
+    """Describe the last saved turn, never an inference about the whole conversation."""
+    if not task_json:
+        return {}
+    try:
+        task = RecoveryTask.model_validate_json(task_json)
+        if task.collection != settings.qdrant_collection:
+            return {}
+        if task.pending:
+            if (task.status == "WAITING_FOR_USER" and (task.document_selection or task.document_plan or (
+                    settings.memory_recovery_enabled and settings.adaptive_clarification_enabled))):
+                return {"awaiting_choice": True}
+            return {}
+        if task.status not in {"COMPLETED", "INSUFFICIENT"} or not sources_json:
+            return {}
+        refs = json.loads(sources_json)
+    except (ValueError, RecursionError):
+        # Missing or malformed legacy metadata must not hide other chats.
+        return {}
+    if not isinstance(refs, list) or not refs:
+        return {}
+    from app.rag.ingestion.ingest_pipeline import group_metadata
+
+    group = None
+    for ref in refs:
+        if not isinstance(ref, dict) or not all(
+            isinstance(ref.get(k), str) and ref[k].strip()
+            for k in ("source", "document_id", "version_id", "group_id", "evidence_id")
+        ):
+            return {}
+        actual = group_metadata(ref["source"], ref["document_id"])
+        if (actual["group_type"] == "document" or actual["group_id"] != ref["group_id"]
+                or (group and group != actual) or (task.selected_group and task.selected_group != ref["group_id"])):
+            return {}
+        group = actual
+    name = group["group_name"]
+    if name in ("", ".", "..") or len(name) > 150 or not name.isprintable():
+        return {}
+    return {"last_source_group": name}
 
 
 # ── Public API ──────────────────────────────────────────────────────
@@ -149,6 +209,11 @@ class ConversationStore:
                         "ALTER TABLE conversations "
                         "ADD COLUMN summary_token_count INTEGER NOT NULL DEFAULT 0"
                     )
+                if "summary_uploads_redacted" not in conversation_columns:
+                    conn.execute(
+                        "ALTER TABLE conversations "
+                        "ADD COLUMN summary_uploads_redacted INTEGER NOT NULL DEFAULT 0"
+                    )
                 message_columns = {
                     row[1]
                     for row in conn.execute("PRAGMA table_info(messages)").fetchall()
@@ -196,22 +261,97 @@ class ConversationStore:
         """Return all conversations ordered by most-recently-updated, with message counts."""
         if not self._initialized:
             raise RuntimeError("Conversation store is not initialized")
+        # Both subqueries use idx_messages_conv_id. Only the last message can
+        # own a hint. Stream rows, with a bound on optional metadata per row.
         with self._get_conn() as conn:
             rows = conn.execute("""
                 SELECT c.id, c.title, c.created_at, c.updated_at,
-                       COUNT(m.id) AS message_count
+                       (SELECT COUNT(*) FROM messages WHERE conversation_id = c.id) AS message_count,
+                       CASE WHEN length(CAST(a.task AS BLOB)) <= 131072 THEN a.task END AS task_json,
+                       CASE WHEN a.assistant_id IS NOT NULL AND length(CAST(m.sources AS BLOB)) <= 131072
+                            THEN m.sources END AS refs_json
                 FROM conversations c
-                LEFT JOIN messages m ON m.conversation_id = c.id
-                GROUP BY c.id
+                LEFT JOIN messages m ON m.id = (
+                    SELECT id FROM messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1
+                )
+                LEFT JOIN clarification_sessions a ON a.conversation_id = c.id
+                     AND a.assistant_id = m.id AND m.role = 'assistant'
                 ORDER BY c.updated_at DESC
-            """).fetchall()
-            return [dict(r) for r in rows]
+            """)
+            summaries = []
+            for row in rows:
+                item = dict(row)
+                item.update(_history_hint(item.pop("task_json"), item.pop("refs_json")))
+                summaries.append(item)
+            return summaries
 
     def pending_task(self, conversation_id: str) -> RecoveryTask | None:
         if not self._initialized:
             self._init_db()
         with self._get_conn() as conn:
             return clarification_store.current(conn, conversation_id)[1]
+
+    def document_turn(self, conversation_id: str) -> RecoveryTask | None:
+        if not self._initialized:
+            self._init_db()
+        with self._get_conn() as conn:
+            task = clarification_store.document_turn(conn, conversation_id)
+            return task if task and task.collection == settings.qdrant_collection else None
+
+    def form_document_ids(self, conversation_id: str) -> set[str]:
+        """Read only protected source IDs, even after a change of topic.
+
+        A form reply references a single document across all its citations.
+        Do not load prior answers, quoted passages or filenames into Python.
+        """
+        if not self._initialized:
+            raise RuntimeError("Conversation store is not initialized")
+        with self._get_conn() as conn:
+            rows = conn.execute("""
+                SELECT DISTINCT CASE WHEN json_valid(sources)
+                    THEN json_extract(sources, '$[0].document_id') END AS doc_id
+                FROM messages
+                WHERE conversation_id=? AND role='assistant' AND routing GLOB 'upload_form*'
+            """, (conversation_id,))
+            return {doc_id for (doc_id,) in rows if isinstance(doc_id, str) and doc_id.strip()}
+
+    def latest_reply(self, conversation_id: str) -> tuple[str | None, list[dict]]:
+        """Read the route and sources from the same last completed exchange."""
+        if not self._initialized:
+            return None, []
+        with self._get_conn() as conn:
+            row = conn.execute(
+                "SELECT role, routing, sources FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1",
+                (conversation_id,),
+            ).fetchone()
+        if not row or row["role"] != "assistant":
+            return None, []
+        return row["routing"], json.loads(row["sources"]) if row["sources"] else []
+
+    def recent_exchanges(self, conversation_id: str) -> list[tuple[str, str | None, list[dict]]]:
+        """Newest first. Return only adjacent completed turns, never assistant prose."""
+        if not self._initialized:
+            return []
+        with self._get_conn() as conn:
+            rows = conn.execute("""
+                SELECT role, turn_id, routing,
+                       CASE WHEN role='user' AND length(content) <= 600 THEN content END AS question,
+                       CASE WHEN role='assistant' AND length(CAST(sources AS BLOB)) <= 262144
+                            THEN sources END AS refs
+                FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 6
+            """, (conversation_id,)).fetchall()
+        turns = []
+        for reply, user in zip(rows[::2], rows[1::2]):
+            if (reply["role"] != "assistant" or user["role"] != "user"
+                    or reply["turn_id"] != user["turn_id"]):
+                break
+            refs = json.loads(reply["refs"]) if reply["refs"] else []
+            turns.append((user["question"] or "", reply["routing"], refs))
+        return turns
+
+    def latest_sources(self, conversation_id: str) -> list[dict]:
+        """Use only the immediately preceding saved reply to ground a short follow-up."""
+        return self.latest_reply(conversation_id)[1]
 
     def get_conversation(self, conversation_id: str) -> dict | None:
         """Return a conversation with all its messages, or None if not found."""
@@ -232,11 +372,13 @@ class ConversationStore:
 
             assistant_id, task = clarification_store.current(conn, conversation_id)
             result = dict(conv)
+            result.pop("summary_uploads_redacted", None)
             result["messages"] = [
                 {
                     **({"clarification": task.pending.model_dump()} if (
                         task and assistant_id == m["id"] and task.collection == settings.qdrant_collection
-                        and settings.adaptive_clarification_enabled and settings.memory_recovery_enabled
+                        and (task.document_selection or task.document_plan or (
+                            settings.adaptive_clarification_enabled and settings.memory_recovery_enabled))
                     ) else {}),
                     "role": m["role"],
                     "content": m["content"],
@@ -272,21 +414,24 @@ class ConversationStore:
             return None
         with self._get_conn() as conn:
             conversation = conn.execute(
-                """
+                f"""
                 SELECT summary, summary_through_message_id,
                        summary_schema_version, summary_revision,
-                       summary_token_count
-                FROM conversations
-                WHERE id = ?
+                       summary_token_count, ({_UNSAFE_UPLOAD_SUMMARY}) AS rebuild
+                FROM conversations AS c
+                WHERE c.id = ?
                 """,
                 (conversation_id,),
             ).fetchone()
             if not conversation:
                 return None
+            if conversation["rebuild"]:
+                conversation = dict(conversation, summary="", summary_through_message_id=0,
+                                    summary_schema_version=0, summary_token_count=0)
 
             messages = conn.execute(
                 """
-                SELECT id, role, content, turn_id
+                SELECT id, role, content, turn_id, routing
                 FROM messages
                 WHERE conversation_id = ? AND id > ?
                 ORDER BY id ASC
@@ -303,7 +448,7 @@ class ConversationStore:
             if messages and messages[0]["role"] == "assistant":
                 boundary = conn.execute(
                     """
-                    SELECT id, role, content, turn_id
+                    SELECT id, role, content, turn_id, routing
                     FROM messages
                     WHERE conversation_id = ? AND id = ?
                     """,
@@ -322,6 +467,15 @@ class ConversationStore:
                     )
                 ):
                     messages.insert(0, boundary)
+            # The transcript stays local. A later general question or compaction
+            # must not implicitly authorize sending filenames, excerpts or fields.
+            context = [dict(message) for message in messages]
+            for i, message in enumerate(context):
+                route = message.pop("routing") or ""
+                if message["role"] == "assistant" and route.startswith("upload"):
+                    message["content"] = "已在当前文档范围内处理，具体信息仅在原会话中显示。"
+                    if i and context[i - 1]["role"] == "user":
+                        context[i - 1]["content"] = "整理文档信息"
             return {
                 "summary": conversation["summary"],
                 "summary_through_message_id": conversation[
@@ -330,7 +484,7 @@ class ConversationStore:
                 "summary_schema_version": conversation["summary_schema_version"],
                 "summary_revision": conversation["summary_revision"],
                 "summary_token_count": conversation["summary_token_count"],
-                "messages": [dict(message) for message in messages],
+                "messages": context,
             }
 
     def update_context_summary(
@@ -346,14 +500,17 @@ class ConversationStore:
         with self._conversation_lock(conversation_id):
             with self._get_conn() as conn:
                 cursor = conn.execute(
-                    """
-                    UPDATE conversations
+                    f"""
+                    UPDATE conversations AS c
                     SET summary = ?,
                         summary_through_message_id = ?,
                         summary_schema_version = ?,
                         summary_revision = summary_revision + 1,
+                        summary_uploads_redacted = 1,
                         summary_token_count = ?
-                    WHERE id = ? AND summary_through_message_id < ?
+                    WHERE c.id = ?
+                      AND CASE WHEN ({_UNSAFE_UPLOAD_SUMMARY}) THEN 0
+                               ELSE c.summary_through_message_id END < ?
                     """,
                     (
                         summary,
@@ -425,14 +582,14 @@ class ConversationStore:
         with self._get_conn() as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
-                """
+                f"""
                 SELECT c.id AS conversation_id, MAX(m.id) AS through_message_id
                 FROM conversations c
                 JOIN messages m ON m.conversation_id = c.id
                 LEFT JOIN conversation_memory_jobs j ON j.conversation_id = c.id
-                WHERE m.id > c.summary_through_message_id
-                  AND j.conversation_id IS NULL
+                WHERE j.conversation_id IS NULL
                 GROUP BY c.id
+                HAVING MAX(m.id) > c.summary_through_message_id OR ({_UNSAFE_UPLOAD_SUMMARY})
                 """
             ).fetchall()
             for row in rows:

@@ -19,7 +19,7 @@ export function Dialog({ title, children, onClose, busy = false, className = "",
   }, []);
   return (
     <dialog className={`sheet ${className}`} ref={ref} aria-label={title} onKeyDown={onKeyDown}
-      onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
+      onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); }}
       onClick={event => { if (event.target === ref.current && !busy) onClose(); }}>
       <section>
         <header className="sheet-title">
@@ -50,7 +50,12 @@ export function SearchField({ label, value, onChange, onSubmit }) {
       <Icon name="search" size={18}/>
       <input data-focus type="search" value={value} autoComplete="off"
         onKeyDown={e => {
-          if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) onSubmit?.();
+          if (onSubmit && e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+            // Closing the dialog restores focus to its trigger before the
+            // browser dispatches Enter's default click. Do not reopen it.
+            e.preventDefault();
+            onSubmit();
+          }
         }}
         placeholder={label} aria-label={label} onChange={e => onChange(e.target.value)} />
     </label>

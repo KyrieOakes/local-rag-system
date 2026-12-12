@@ -37,6 +37,15 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(out.task.pending.options[1].group_id, "1")
         self.assertIsNone(self.task.pending)
 
+    def test_headings_and_metadata_are_not_the_answer_to_a_content_question(self):
+        quote = "# Dev Log — 上传\n- 日期 2026-12-12\n- 标签 接口"
+        _, result = sample(quote)
+        first = judge("ANSWER", [1], [quote])(result)
+        self.assertEqual(first.reason, "metadata_only")
+        self.assertFalse(first.citations)
+        result.query.original_query = "这篇文档的开头原话是什么？"
+        self.assertEqual(judge("ANSWER", [1], [quote])(result).reason, "requested_quote")
+
     def test_answer_and_proposal(self):
         answer = judge("ANSWER", [1], ["最终采用缓存"])
         out = resolve(self.task, self.result, None, decide=answer)

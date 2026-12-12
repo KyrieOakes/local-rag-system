@@ -61,6 +61,64 @@ class Clarification(BaseModel):
     question: str
     options: list[Choice] = Field(min_length=2, max_length=3)
     remaining_clarifications: int = Field(ge=0, le=1)
+    has_alternative: bool = False
+    cue: str | None = None
+
+
+class DocumentOption(BaseModel):
+    """A display number is not a receipt position or a trusted document key."""
+
+    option_id: str
+    label: str
+    position: int = Field(ge=1)
+    source: str
+
+
+class DocumentClarification(BaseModel):
+    kind: Literal["documents"] = "documents"
+    session_id: str
+    revision: int
+    question: str
+    options: list[DocumentOption] = Field(min_length=1, max_length=24)
+    allow_all: bool = False
+    local_only: bool = False
+    private_read: bool = Field(default=False, exclude_if=lambda v: not v)
+
+
+class DocumentRef(BaseModel):
+    """A trusted registry snapshot. Never populated from chat history or model output."""
+
+    document_id: str
+    version_id: str
+    source: str
+
+
+class DocumentPlan(BaseModel):
+    """Keep the user's original objective independent from the current operation."""
+
+    kind: Literal["resume", "document"]
+    topic: str = Field(max_length=100)
+    objective: Literal["application", "fields", "reading"]
+    operation: Literal["extract", "question", "summary", "locate"]
+    detail: bool = True
+    local_only: bool = False
+    last_question: str = Field(max_length=600)
+    documents: list[DocumentRef] = Field(default_factory=list, max_length=24)
+    # Only labels, never an extracted value or a model-generated document ID.
+    columns: list[str] = Field(default_factory=list, max_length=128, exclude_if=lambda v: not v)
+    last_group: str = Field(default="", max_length=32, exclude_if=lambda v: not v)
+    # Detect a repeated answer when the user explicitly asks for more detail.
+    # Never put the previous response back into a model prompt.
+    last_answer_digest: str = Field(default="", max_length=24, exclude_if=lambda v: not v)
+
+
+class DocumentSelection(BaseModel):
+    """Server-only snapshot. Never accept these fields in user feedback."""
+
+    batch: str
+    intent: Literal["summary", "question"]
+    fingerprint: str
+    label: str
 
 
 class Feedback(BaseModel):
@@ -77,8 +135,13 @@ class RecoveryTask(BaseModel):
     query: RecoveryQuery
     excluded_groups: list[str] = Field(default_factory=list)
     selected_group: str | None = None
+    proposed_option: str | None = None  # A hint is unconfirmed until the next turn.
     clarification_count: int = Field(default=0, ge=0, le=2)
     extra_searches: int = Field(default=0, ge=0, le=1)
-    pending: Clarification | None = None
+    pending: Clarification | DocumentClarification | None = None
+    document_selection: DocumentSelection | None = None
+    document_plan: DocumentPlan | None = Field(default=None, exclude_if=lambda v: v is None)
+    # Server-only, persisted atomically with the pending turn. Never a user filter.
+    alternative: Clarification | None = None
     status: Literal["SEARCHING", "REFINING", "WAITING_FOR_USER", "COMPLETED",
-                    "INSUFFICIENT", "CANCELLED"] = "SEARCHING"
+                    "PARTIAL", "INSUFFICIENT", "CANCELLED"] = "SEARCHING"

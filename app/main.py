@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.evaluation import router as evaluation_router
+from app.api.workspace import router as workspace_router
+from app.services.document_reader import DocumentReadError
 from app.api.health import router as health_router
 from app.api.documents import router as documents_router
 from app.api.rag import router as rag_router
@@ -74,8 +76,16 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Document-Version"],
 )
 
+@app.exception_handler(DocumentReadError)
+async def document_read_error(request: Request, exc: DocumentReadError):
+    return JSONResponse(status_code=exc.status, content={"detail": str(exc)},
+                        headers={"Cache-Control": "private, no-store"})
+
+
+app.include_router(workspace_router)
 app.include_router(health_router)
 app.include_router(evaluation_router)
 app.include_router(documents_router)

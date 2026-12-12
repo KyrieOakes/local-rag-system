@@ -424,6 +424,26 @@ def _has_pending_cleanup(
     return len(store.list_pending_cleanups(collection_name, document_id)) > 0
 
 
+class UploadConflict(ValueError):
+    """The browser's view of a destination no longer permits this write."""
+
+
+def _check_upload_target(store, collection, source, previous, expected, digest, fingerprint):
+    """Run under the same lifecycle lock as activation and deletion."""
+    records = store.find_by_source(source, collection)
+    if not records and not previous and expected == "new":
+        return
+    if (len(records) != 1 or not previous or previous["origin"] != "upload"
+            or records[0]["document_id"] != previous["document_id"]):
+        raise UploadConflict
+    if expected == "new":
+        if previous["content_md5"] == digest and previous["pipeline_fingerprint"] == fingerprint:
+            return  # A retry of the identical bytes is idempotent.
+        raise UploadConflict
+    if not expected or previous["version_id"] != expected:
+        raise UploadConflict
+
+
 def _ingest_one(
     raw_path: Path,
     *,
@@ -433,6 +453,7 @@ def _ingest_one(
     origin: str,
     scan_root: str,
     store: ChecksumStore,
+    guard: tuple[str, str | None] | None = None,
 ) -> dict[str, Any]:
     canonical_path = _canonical_path(raw_path)
     if not canonical_path.exists() or not canonical_path.is_file():
@@ -444,6 +465,23 @@ def _ingest_one(
     fingerprint = build_pipeline_fingerprint(collection_name, source)
     version_id = _make_version_id(document_id, content_md5, fingerprint)
     previous = store.get_by_document_id(document_id, collection_name)
+    if guard is not None:
+        expected, copy_from = guard
+        _check_upload_target(store, collection_name, source, previous, expected, content_md5, fingerprint)
+        if copy_from and not previous:
+            originals = store.find_by_source(copy_from, collection_name)
+            if len(originals) == 1:
+                original = originals[0]
+                if (original["origin"] == "upload" and original["version_id"]
+                        and original["content_md5"] == content_md5
+                        and original["pipeline_fingerprint"] == build_pipeline_fingerprint(collection_name, copy_from)):
+                    # "Keep both" only needs a new name if the contents differ.
+                    if original["stored_path"] != str(canonical_path):
+                        _safe_unlink_upload(canonical_path)
+                    return dict(status="up_to_date", change_type="unchanged", chunks=0,
+                                document_id=original["document_id"], version_id=original["version_id"],
+                                source=copy_from, stored_path=original["stored_path"],
+                                cleanup_pending=_has_pending_cleanup(store, collection_name, original["document_id"]))
     _retry_pending_cleanups(
         store,
         collection_name,
@@ -459,6 +497,9 @@ def _ingest_one(
         if origin == "upload"
         else []
     )
+
+    if guard is not None and legacy_predecessors:
+        raise UploadConflict  # A guarded browser upload must never adopt a legacy namesake.
 
     if (
         previous
@@ -479,6 +520,7 @@ def _ingest_one(
             "status": "up_to_date",
             "change_type": "unchanged",
             "document_id": document_id,
+            "version_id": version_id,
             "source": source,
             "stored_path": previous["stored_path"],
             "chunks": 0,
@@ -553,6 +595,7 @@ def _ingest_one(
         "status": "indexed",
         "change_type": change_type,
         "document_id": document_id,
+        "version_id": version_id,
         "source": source,
         "stored_path": str(canonical_path),
         "chunks": points_count,
@@ -574,6 +617,7 @@ def ingest_file_paths(
     scan_root: str | None = None,
     max_workers: int = 1,
     continue_on_error: bool = False,
+    upload_guards: dict[str, tuple[str, str | None]] | None = None,
 ) -> dict[str, Any]:
     """Ingest explicit paths and return backward-compatible aggregate fields."""
     if not file_paths:
@@ -611,11 +655,13 @@ def ingest_file_paths(
                 origin=normalized_origin,
                 scan_root=normalized_root,
                 store=store,
+                **({"guard": upload_guards[path_text]} if upload_guards is not None else {}),
             )
         except Exception as error:
             if not continue_on_error:
                 raise
-            logger.exception("Failed to ingest %s", source)
+            if not isinstance(error, UploadConflict):
+                logger.exception("Failed to ingest %s", source)
             return {
                 "status": "error",
                 "change_type": None,

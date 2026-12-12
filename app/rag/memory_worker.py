@@ -167,6 +167,10 @@ def start_memory_worker() -> None:
     if not settings.memory_worker_enabled:
         logger.info("[MEMORY] worker disabled by configuration")
         return
+    if settings.llm_provider == "cloud" and not settings.cloud_memory_worker_enabled:
+        # Startup backfill otherwise includes conversations created offline.
+        logger.info("[MEMORY] background summaries disabled for cloud provider")
+        return
     with _worker_lock:
         if _worker is None:
             _worker = ConversationMemoryWorker()

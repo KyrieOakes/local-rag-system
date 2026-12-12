@@ -2,6 +2,7 @@
 from hashlib import md5
 from io import BytesIO
 from pathlib import Path
+import unicodedata
 from zipfile import ZipFile
 
 from app.core.config import settings
@@ -39,7 +40,17 @@ def _registered_path(record: dict) -> Path:
     return resolved
 
 
-def _extract(data: bytes, suffix: str) -> bytes:
+# Some embedded PDF fonts encode Chinese characters as visually identical
+# radicals. Keep one character per position and preserve original downloads.
+_PDF_RADICALS = {code: unicodedata.normalize("NFKC", chr(code)) for code in range(0x2F00, 0x2FD6)}
+_PDF_RADICALS.update(str.maketrans("⻔⻋⻅⻓⻝⻥⻰", "门车见长食鱼龙"))
+
+
+def readable_pdf(text: str) -> str:
+    return text.translate(_PDF_RADICALS)
+
+
+def _extract(data: bytes, suffix: str, *, keep_empty_pages: bool = False) -> bytes:
     try:
         if suffix == ".docx":
             import docx2txt
@@ -51,11 +62,13 @@ def _extract(data: bytes, suffix: str) -> bytes:
             from pypdf import PdfReader
             pages = PdfReader(BytesIO(data)).pages
             parts = []
+            readable = False
             for i, page in enumerate(pages, 1):
-                body = (page.extract_text() or "").strip()
-                if body:
+                body = readable_pdf((page.extract_text() or "").strip())
+                readable |= bool(body)
+                if body or keep_empty_pages:
                     parts.append(f"第 {i} 页\n\n{body}")
-            text = "\n\n".join(parts)
+            text = "\n\n".join(parts) if readable else ""
     except DocumentReadError:
         raise
     except Exception as exc:
@@ -65,12 +78,16 @@ def _extract(data: bytes, suffix: str) -> bytes:
     return text.encode("utf-8")
 
 
-def read_document(document_id: str, *, as_text: bool = False) -> tuple[bytes, str, str]:
+def read_document(document_id: str, *, as_text: bool = False,
+                  expected_version: str | None = None,
+                  keep_empty_pages: bool = False) -> tuple[bytes, str, str, str]:
     collection = settings.qdrant_collection
     store = ChecksumStore()
     record = store.get_by_document_id(document_id, collection)
     if not record or not record.get("version_id"):
         raise DocumentReadError(404, "找不到当前版本，请刷新文档列表。")
+    if expected_version and expected_version != record["version_id"]:
+        raise DocumentReadError(409, "这份原文已更新，请从文档列表打开新版本。")
     try:
         path = _registered_path(record)
         suffix = path.suffix.lower()
@@ -88,9 +105,9 @@ def read_document(document_id: str, *, as_text: bool = False) -> tuple[bytes, st
         raise DocumentReadError(409, "原文件已修改，请重新索引后查看。")
     media_type = TYPES[suffix]
     if as_text and suffix in {".pdf", ".docx"}:
-        data = _extract(data, suffix)
+        data = _extract(data, suffix, keep_empty_pages=keep_empty_pages)
         media_type, name = "text/plain", name + ".txt"
     current = store.get_by_document_id(document_id, collection)
     if not current or current.get("version_id") != record["version_id"]:
         raise DocumentReadError(409, "文档已更新，请刷新列表后再打开。")
-    return data, media_type, name
+    return data, media_type, name, record['version_id']
