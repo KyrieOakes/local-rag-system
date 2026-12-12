@@ -11,6 +11,7 @@ import re
 from app.core.config import settings
 from app.rag.ingestion.checksum_store import ChecksumStore, active_versions
 from app.rag.ingestion.ingest_pipeline import group_metadata
+from app.rag.record_facts import facts
 from app.services.document_reader import DocumentReadError, _registered_path, read_document
 
 # Browsing never starts an unbounded extraction job. Older files remain selectable.
@@ -189,6 +190,30 @@ def _question(title, topic, body):
     return f"关于{subject}，原文提到了哪些要点？"
 
 
+def project_question(name, body):
+    """A project card should not ask a second generic question on the same topic."""
+    if not body.strip() or len(name) > 32 or re.search(r"[<>\n]|@rag", name, re.I):
+        return ""
+    lines = re.split(r"[。！？；\n]", body)
+    fields = [f for line in lines if len(line) <= 460 for f in facts(line)]
+    if any(f.field == "上线日期" and f.change for f in fields):
+        return f"{name}的上线日期后来改到什么时候了？"
+    if any("待确认" in s or "仍需确认" in s for s in lines):
+        return f"{name}还有哪些事要确认？"
+    lead = next((f.field for f in fields if f.field.endswith("负责人")), None)
+    if lead:
+        return f"{name}的{lead}是谁？"
+    if any(f.field == "上线日期" for f in fields):
+        return f"{name}什么时候上线？"
+    if any("待办" in s or "跟进" in s for s in lines):
+        return f"{name}还有哪些事要跟进？"
+    if any("最终采用" in s for s in lines):
+        return f"{name}最终采用了什么方案？"
+    if any("建议" in s or "提议" in s for s in lines):
+        return f"{name}有哪些建议值得回顾？"
+    return ""
+
+
 def catalogue(*, include_samples=False) -> dict:
     rows = registry()
     sketches, errors = _extract(rows)
@@ -215,6 +240,8 @@ def catalogue(*, include_samples=False) -> dict:
         terms = topics(body)
         group["topics"] = terms
         group["excerpt"] = _pitch(body)
+        if group["kind"] == "project":
+            group["project_question"] = project_question(group["name"], body)
         group["question"] = _question(group["name"][:24], terms[0] if terms else "", body) if body.strip() else ""
         if include_samples:
             group["_sample"] = "\n".join(sample(p, 415) for p in pieces[:3])

@@ -86,8 +86,8 @@ function Materials({ group, groups, onOpen, onAsk }) {
     </section>
     {group.question && <section className="ws-card ws-panel">
       <h2>可以这样问</h2>
-      <button className="ws-row" onClick={() => onAsk(group.question)}>
-        <Icon name="spark" size={18}/><span>{group.question}</span><Icon name="diagonal" size={16}/>
+      <button className="ws-row" onClick={() => onAsk(group.project_question || group.question)}>
+        <Icon name="spark" size={18}/><span>{group.project_question || group.question}</span><Icon name="diagonal" size={16}/>
       </button>
     </section>}
     {related.length > 0 && <section className="ws-card ws-panel">

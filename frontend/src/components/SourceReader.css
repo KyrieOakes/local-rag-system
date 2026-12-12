@@ -90,7 +90,11 @@
 }
 .answer-project button:first-child { flex-shrink: 1; min-width: 0; }
 .answer-project button span { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
-.answer-project + .copy { margin-top: 0; }
+.answer-project .copy {
+  color: var(--muted);
+  padding-inline: 8px;
+  margin: 0 0 0 3px;
+}
 @media (hover: hover) {
   .answer-project button:hover { background: var(--tint); }
 }

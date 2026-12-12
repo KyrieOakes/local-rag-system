@@ -20,14 +20,23 @@
 .bf-layout textarea:focus, .bf-setup input[type=date]:focus {
   border-color: var(--focus); outline: none; background: var(--solid);
 }
-.bf-setup > .bf-toggle, .bf-setup > .bf-consent { display: flex; align-items: center; gap: 7px; }
-.bf-setup > .bf-consent { font-size: 13px; }
-.bf-setup .bf-toggle span:last-child { margin-left: auto; overflow-wrap: anywhere; }
+.bf-setup > label.bf-consent {
+  display: flex; gap: 7px; align-items: flex-start; cursor: pointer; font-size: 13px;
+  font-weight: 440; color: var(--label); text-wrap: pretty;
+}
+.bf-setup > label.bf-toggle {
+  display: grid; align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 10px;
+}
+.bf-setup .bf-toggle span:last-child { grid-area: 2 / 1; overflow-wrap: anywhere; }
+.bf-setup .bf-toggle input[role=switch] { grid-area: 1 / 2 / span 2; }
+.bf-consent input { margin-top: 2px; }
 .bf-layout input[type=checkbox] { width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--blue); cursor: pointer; }
 .bf-setup label.bf-toggle { cursor: pointer; }
 .bf-toggle input[role=switch] {
   appearance: none; width: 34px; height: 21px; border-radius: 14px; padding: 2px;
-  background: var(--scrollbar); order: 2; transition: background .18s var(--ease);
+  background: var(--scrollbar); transition: background .18s var(--ease);
 }
 .bf-toggle input[role=switch]::before {
   content: ""; display: block; width: 17px; height: 17px; border-radius: 100%; background: white;
@@ -79,7 +88,7 @@
 .bf-sheet .bf-callout { font-size: 14px; color: var(--ws-orange); margin-bottom: 18px; }
 .bf-line { display: grid; grid-template-columns: 17px minmax(0,1fr); gap: 9px; }
 .bf-line + .bf-line { margin-top: 14px; }
-.bf-line p { font-size: 15px; color: var(--label); line-height: 1.8; overflow-wrap: anywhere; white-space: pre-line; }
+.bf-line p { font-size: 15px; color: var(--label); line-height: 1.8; overflow-wrap: anywhere; white-space: pre-line; text-wrap: pretty; }
 .bf-line i { margin: 10px 0 0 5px; border-radius: 4px; width: 6px; height: 6px; background: var(--blue); }
 .bf-line input { margin-top: 6px; }
 .bf-line[data-checked=true] p { text-decoration: line-through; color: var(--ws-secondary); }

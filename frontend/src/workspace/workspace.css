@@ -41,7 +41,8 @@
   font-weight: 550;
 }
 .ws-light { background: var(--solid); color: var(--blue); box-shadow: var(--shadow); border: 1px solid var(--line); }
-.ws-primary:hover, .ws-light:hover { box-shadow: var(--lift); filter: brightness(1.04); }
+.ws-primary:enabled:hover, .ws-light:enabled:hover { box-shadow: var(--lift); filter: brightness(1.04); }
+.ws-primary:disabled, .ws-light:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; }
 .ws-link { color: var(--blue); font-weight: 520; font-size: 14px; gap: 4px; }
 .ws-link:hover { text-decoration: underline; }
 .ws-toolbar { margin-bottom: 19px; min-height: 40px; }

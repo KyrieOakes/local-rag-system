@@ -608,3 +608,7 @@ Host: 127.0.0.1:8001
 ## 会话中的项目记录核对
 
 `POST /rag/query` 与 `POST /rag/query/stream` 的请求参数不变。开启主动澄清后，能唯一定位项目的部分中文日期与负责人问题可走 `project_lookup`。流式状态说明本次核对是否调用模型。返回 `ANSWER` 或 `INSUFFICIENT`，保留版本与原句。没有向量排名时 `recovery.ranked_chunks` 为 0，`candidates` 为空。浏览器传入的历史文字无权指定检索项目。
+
+## 工作台首页的项目问题
+
+`GET /workspace` 的项目组可包含 `project_question`。该字段是从本地可读取样本生成的提问建议，空字符串表示没有足够内容。建议只填入编辑框，需用户主动发送。`POST /workspace/read` 与 `POST /workspace/brief` 保留服务端远程授权检查。

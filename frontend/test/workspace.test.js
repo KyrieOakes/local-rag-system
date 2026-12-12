@@ -69,3 +69,12 @@ test("跨项目、旧版本、未登记原文和无效资料不提供项目跳�
   assert.equal(projectForSources([{...project, kind: "meeting"}], [source]), null);
   assert.equal(projectForSources([{...project, documents: [{...source, problem: "不可用"}]}], [source]), null);
 });
+
+test("共享主题只留一个模糊入口，项目卡使用具体问题", () => {
+  const first = { ...make("北岸"), recall: true, topics: ["结算"] };
+  const second = { ...make("西岸"), topics: ["结算"], project_question: "西岸的负责人是谁？" };
+  const results = suggestions([first, second], 0);
+  assert.equal(results[0].topic, "结算");
+  assert.equal(results[1].topic, "西岸");
+  assert.equal(results[1].question, "西岸的负责人是谁？");
+});

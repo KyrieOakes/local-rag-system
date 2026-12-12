@@ -1,6 +1,6 @@
 .discovery { margin-top: 21px; }
 .discovery .suggestions { margin-top: 8px; grid-template-columns: repeat(auto-fit, minmax(min(185px,100%),1fr)); }
-.discovery .suggestions button { min-width: 0; }
+.discovery .suggestions button { min-width: 0; justify-content: flex-start; }
 .discovery .topic span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .discovery-question {
   line-height: 1.55;

@@ -18,10 +18,15 @@ export function suggestions(groups, page, ideas = {}) {
     const preserve = group.recall && !shared.has(group.question);
     if (preserve) shared.add(group.question);
     const idea = !preserve && ideas[group.id];
-    let question = idea?.question || group.question;
-    if (seen.has(question)) question = "帮我梳理一下" + group.name.slice(0, 32) + "的主要内容。";
+    const specific = !preserve && group.project_question;
+    let question = idea?.question || specific || group.question;
+    let topic = idea?.topic || (specific && group.name) || group.topics[0] || group.name;
+    if (seen.has(question)) {
+      question = specific || "帮我梳理一下" + group.name.slice(0, 32) + "的主要内容。";
+      topic = group.name;
+    }
     seen.add(question);
-    return { id: group.id, topic: idea?.topic || group.topics[0] || group.name, question };
+    return { id: group.id, topic, question };
   });
 }
 

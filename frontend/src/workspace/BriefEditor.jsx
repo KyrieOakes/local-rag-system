@@ -187,7 +187,7 @@ export default function BriefEditor({ cacheKey, group, report, choices, mode, on
         <span>用 AI 整理</span><span>{ai ? label : "按原文"}</span>
       </label>
       {confirm && <label className="bf-consent"><input type="checkbox" checked={consent}
-        onChange={e => setConsent(e.target.checked)}/>同意发送关注点和相关原文给远程模型</label>}
+        onChange={e => setConsent(e.target.checked)}/>同意将关注点和相关原文发给云端模型</label>}
       {loading ? <button className="ws-light" onClick={stop}>停止生成</button> :
         <button className="ws-primary" disabled={(weekly && !available) || (confirm && !consent) || !events.length}
           onClick={() => changed(draft) ? setReplace(true) : generate()}>

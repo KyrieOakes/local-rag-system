@@ -49,10 +49,10 @@ function Progress({ message }) {
   );
 }
 
-function ProjectActions({ sources }) {
+function ProjectActions({ sources, content }) {
   const { groups } = useContext(ReadingContext);
   const project = projectForSources(groups, sources);
-  if (!project) return null;
+  if (!project) return <CopyButton text={content}/>;
   return <div className="answer-project" role="group" aria-label={project.name + "的相关操作"}>
     <button type="button" onClick={() => openGroup(project.id)} title={project.name + " · 查看时间线"}>
       <Icon name="timeline" size={15}/><span>{project.name}</span>时间线
@@ -60,6 +60,7 @@ function ProjectActions({ sources }) {
     <button type="button" onClick={() => openBrief(project.id, "meeting")}>
       <Icon name="write" size={15}/>准备简报
     </button>
+    <CopyButton text={content}/>
   </div>;
 }
 
@@ -95,10 +96,10 @@ function Answer({ message, active, latest, busy, onSelect }) {
       </div>}
       {active && !streaming && <ClarificationCard task={clarification} onSelect={onSelect} disabled={busy}/>}
       {!streaming && (latest || !multiple) && <SourceInvite pages={pages} latest={latest} onOpen={() => setPage(0)}/>}
-      {latest && !streaming && !message.failed && <ProjectActions sources={sources}/>}
       {page !== null && pages[page] && <SourceReader pages={pages} index={page}
         onChange={setPage} onClose={() => setPage(null)}/>}
-      {!active && !streaming && !message.failed && <CopyButton text={content}/>}
+      {!active && !streaming && !message.failed && (latest
+        ? <ProjectActions sources={sources} content={content}/> : <CopyButton text={content}/>)}
     </article>
   );
 }

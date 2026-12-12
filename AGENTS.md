@@ -186,6 +186,8 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 
 - `app/services/workspace/lookup.py` resolves a narrow question about a named project or an immediately preceding, verified project answer. Share the timeline’s change/conflict rules. Use only the server’s most recent saved citations for short follow-ups, never a client-provided scope. In Thread.jsx only link to a single project with all references current.
 
+- The catalogue may expose a `project_question` from local project previews. Keep shared-topic recall suggestions distinct and never auto-send a suggestion. Remote selection explanations and summaries must remain opt-in.
+
 ### Evaluation page
 
 - `frontend/src/evaluation/` is loaded via `#/evaluation`. The current chat and draft remain mounted. Overview and method read the checked-in aggregate snapshot. Review alone requests the matching private replay via the configured API.
@@ -198,7 +200,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 359 Python unittest cases plus 46 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 360 Python unittest cases plus 47 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

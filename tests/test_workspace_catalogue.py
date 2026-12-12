@@ -52,6 +52,16 @@ class CatalogueTests(unittest.TestCase):
         self.assertIn(b["id"], a["related"])
         self.assertEqual(a["topics"][0], "银行接口")
 
+    def test_focused_questions_are_based_on_available_fields(self):
+        prompt = library.project_question
+        self.assertEqual(prompt("月湖", "上线日期延期至2026年9月3日。"), "月湖的上线日期后来改到什么时候了？")
+        self.assertEqual(prompt("月湖", "验收负责人是叶秋。"), "月湖的验收负责人是谁？")
+        self.assertNotIn("改到", prompt("月湖", "建议上线日期延期至2026年9月3日。"))
+        self.assertIn("确认", prompt("月湖", "待确认：是否启用纸质发票。"))
+        self.assertFalse(prompt("月湖", ""))
+        self.assertFalse(prompt("月湖", "本周天气很好。"))
+        self.assertIn("小溪", library.catalogue()["groups"][0]["project_question"])
+
     def test_preview_incremental_and_removal(self):
         first = library.catalogue()
         library.catalogue()

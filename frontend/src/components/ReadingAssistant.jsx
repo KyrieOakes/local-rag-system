@@ -104,14 +104,20 @@ export default function ReadingAssistant({ doc, title, version, passage, clear, 
       </div>
       <div className="ra-history" ref={history} aria-live="polite">
         {!turns.length && <div className="ra-empty">
-          <h3>想了解哪部分？</h3>
-          <p>只读当前文档。选中一段可以缩小范围，点击回答下方的引文可以回到原句。</p>
+          {confirm && !consent ? <>
+            <h3>要用云端解读吗？</h3>
+            <p>{passage?.text ? "已选好文字，确认后再点下方的解读方式。会发送选区和必要的上下文。" :
+              "勾选后再提问或提炼要点。只想看原文，可以直接收起问答。"}</p>
+          </> : <>
+            <h3>想了解哪部分？</h3>
+            <p>只读当前文档。选中一段可以缩小范围，点击回答下方的引文可以回到原句。</p>
+          </>}
         </div>}
         {turns.map((turn, i) => <Reply key={i} turn={turn} onJump={onJump} retry={send}/>)}
       </div>
       {confirm && <label className="ra-permission">
         <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)}/>
-        同意将本次阅读的问题和相关原文发给当前远程模型
+        同意将本次阅读的问题和相关原文发给云端模型
       </label>}
       <div className="ra-shortcuts">
         {passage?.text && <button disabled={disabled} onClick={() => run("explain")}>解释这段</button>}
