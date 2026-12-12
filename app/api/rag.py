@@ -56,6 +56,7 @@ def rag_query(payload: QueryRequest, request: Request):
             feedback=payload.feedback,
             upload_batch_id=payload.upload_batch_id,
             allow_remote_upload=payload.allow_remote_upload,
+            allow_remote_fields=payload.allow_remote_fields,
             turn_id=getattr(request.state, "request_id", None),
         )
 
@@ -97,6 +98,7 @@ async def rag_query_stream(payload: QueryRequest, request: Request):
                 feedback=payload.feedback,
                 upload_batch_id=payload.upload_batch_id,
                 allow_remote_upload=payload.allow_remote_upload,
+                allow_remote_fields=payload.allow_remote_fields,
                 turn_id=getattr(request.state, "request_id", None),
             ),
             media_type="text/event-stream",

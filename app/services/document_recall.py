@@ -473,7 +473,7 @@ def route(question, cid, *, batch_id=None, allow_remote=False, feedback=None):
     text = intent._compact(question)
     if feedback or (len(text) <= 64 and not batch_id):
         task = get_conversation_store().pending_task(cid)
-        if task and isinstance(task.pending, DocumentClarification):
+        if task and task.document_selection and isinstance(task.pending, DocumentClarification):
             resolved = _resume(task, text, feedback, allow_remote)
             if resolved:
                 return resolved
@@ -481,7 +481,7 @@ def route(question, cid, *, batch_id=None, allow_remote=False, feedback=None):
             if not task:
                 raise StaleChoice()
             return None
-        if task and not task.document_selection:
+        if task and not (task.document_selection or task.document_plan):
             # Project and meeting choices must reach their own resolver.
             from app.rag.feedback import interpret
             if interpret(task, question, None):

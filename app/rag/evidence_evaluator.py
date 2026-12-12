@@ -10,7 +10,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.config import settings
 from app.llm.local_llm import get_llm
-from app.rag.answer_guard import DECIDED, NEGATED, PROVISIONAL, supported_text
+from app.rag.answer_guard import (
+    DECIDED, NEGATED, PROVISIONAL, copied_passage, prose, requests_quote, supported_text,
+)
 from app.rag.context_manager import count_tokens
 from app.rag.prompt import EVIDENCE_PROMPT, SHORT_ANSWER_PROMPT
 from app.rag.record_facts import conflict_in_answer
@@ -28,6 +30,11 @@ class Excerpts(BaseModel):
 class ShortAnswer(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     text: str
+
+
+class Paragraphs(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    texts: list[str] = Field(min_length=2, max_length=3)
 
 
 class Claim(Excerpts):
@@ -53,6 +60,7 @@ class Decision:
     citations: tuple[Citation, ...] = ()
     reason: str = ""
     statements: tuple[str, ...] = ()
+    rewrite_failed: bool = False
 
 
 def model_judge(payload: str, *, prompt: str = EVIDENCE_PROMPT) -> str:
@@ -204,20 +212,33 @@ def _meeting_choices(result: RecoveryResult, index: dict) -> Decision | None:
     return None
 
 
+def _grounded(text, quotes, topic):
+    return supported_text(text, quotes, topic) and not copied_passage(text, quotes)
+
+
 def _retry_short_answer(decision: Decision, query: RecoveryQuery, rewrite) -> Decision:
-    # The second pass can supply only text. The verified excerpt and its
-    # provenance are immutable, and an unsupported first draft is never sent.
-    citation = decision.citations[0]
-    payload = json.dumps({"question": query.original_query, "quote": citation.quote}, ensure_ascii=False)
+    # The second pass can supply only text. Never send the draft, adjacent
+    # passages or the full candidate set. Keep the one-quote protocol stable.
+    quotes = [citation.quote for citation in decision.citations]
+    if any(a in b for i, a in enumerate(quotes) for j, b in enumerate(quotes) if i != j):
+        # Nested excerpts do not support independent paragraphs.
+        return decision
+    single = len(quotes) == 1
+    basis = {"quote": quotes[0]} if single else {"quotes": quotes}
+    payload = json.dumps({"question": query.original_query, **basis}, ensure_ascii=False)
     try:
-        text = ShortAnswer.model_validate_json(rewrite(payload)).text.strip()
+        raw = rewrite(payload)
+        values = [ShortAnswer.model_validate_json(raw).text] if single else Paragraphs.model_validate_json(raw).texts
     except Exception as exc:
         logger.warning("Short answer retry unavailable (%s)", type(exc).__name__)
         return decision
     topic = " ".join([query.original_query, *query.known_clues])
-    if not supported_text(text, [citation.quote], topic):
+    texts = tuple(prose(value) for value in values)
+    if (len(texts) != len(quotes) or len(set(texts)) != len(texts)
+            or not all(_grounded(t, [q], topic) for t, q in zip(texts, quotes))):
         return decision
-    return Decision("ANSWER", (replace(citation, claim_index=0),), "grounded_answer", (text,))
+    citations = tuple(replace(c, claim_index=i) for i, c in enumerate(decision.citations))
+    return Decision("ANSWER", citations, "grounded_answer", texts)
 
 
 def evaluate(result: RecoveryResult, judge=None, *, rewrite=None) -> Decision:
@@ -278,10 +299,10 @@ def evaluate(result: RecoveryResult, judge=None, *, rewrite=None) -> Decision:
             labels = "、".join(f"「{v}」" for v in variants)
             return Decision("INSUFFICIENT", tuple(replace(c, claim_index=None) for c in variants.values()),
                             "conflict", (f"同一组资料里，{field}有两种说法，分别是{labels}。仅凭这些原文还不能确认，请核对出处。",))
-    if decision.reason == "quote_fallback" and len(decision.citations) == 1 and rewrite is not None:
+    if decision.reason == "quote_fallback" and rewrite is not None:
         revised = _retry_short_answer(decision, query, rewrite)
         logger.info("Short answer retry result=%s", revised.reason)
-        return revised
+        return replace(revised, rewrite_failed=True) if revised.reason == "quote_fallback" else revised
     return decision
 
 
@@ -318,7 +339,7 @@ def _validate(verdict: Verdict, index: dict, question: str, clues: list[str]) ->
             return Decision("INSUFFICIENT", reason="proposal_only")
     # An extractive answer is displayed as a list of quotes without statement links.
     excerpts = tuple(replace(r, claim_index=None) for r in refs)
-    if re.search("原话|逐字|原文怎么|原文是|照原文|直接引用|(?:看|给我|贴出|摘录|只要)原文", question):
+    if requests_quote(question):
         return Decision("ANSWER", excerpts, "requested_quote")
     if any(re.search(r"(?m)^\s*(?:#{1,6}\s+|[-*]?\s*(?:日期|标签|作者|时间戳)\s*[:：\s])", r.quote)
            for r in excerpts):
@@ -326,8 +347,8 @@ def _validate(verdict: Verdict, index: dict, question: str, clues: list[str]) ->
         # must not be emitted as the answer to a content question.
         return Decision("RETRIEVE_MORE", reason="metadata_only")
     topic = " ".join([question, *clues])
-    texts = tuple(c.text.strip() for c in verdict.claims)
+    texts = tuple(prose(c.text) for c in verdict.claims)
     if (texts and len(set(texts)) == len(texts)
-            and all(supported_text(t, c.quotes, topic) for t, c in zip(texts, verdict.claims))):
+            and all(_grounded(t, c.quotes, topic) for t, c in zip(texts, verdict.claims))):
         return Decision("ANSWER", tuple(refs), "grounded_answer", texts)
     return Decision("ANSWER", excerpts, "quote_fallback")

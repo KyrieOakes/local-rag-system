@@ -48,7 +48,11 @@ function ModePicker({ force, onChange, disabled }) {
   );
 }
 
-export function Composer({ inputRef, value, setValue, brief, groups, onSend, onStop, busy, waiting, force, setForce, onUpload, uploadDisclosure }) {
+export function Composer({ inputRef, value, setValue, brief, groups, onSend, onStop, busy, waiting, force, setForce, onUpload, uploadDisclosure, formDisclosure }) {
+  const consent = useRef(null);
+  function submit() {
+    if (!busy) onSend(undefined, undefined, consent.current?.checked === true);
+  }
   useLayoutEffect(() => {
     const el = inputRef.current;
     el.style.height = "auto";
@@ -56,16 +60,20 @@ export function Composer({ inputRef, value, setValue, brief, groups, onSend, onS
   }, [inputRef, value]);
 
   return (
-    <form className="composer" onSubmit={e => { e.preventDefault(); if (!busy) onSend(); }}>
+    <form className="composer" onSubmit={e => { e.preventDefault(); submit(); }}>
       <textarea ref={inputRef} rows={1} maxLength={20000} value={value}
         onChange={e => setValue(e.target.value)}
         onKeyDown={e => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
             e.preventDefault();
-            if (!busy) onSend();
+            submit();
           }
         }}
         aria-label="输入问题" placeholder={waiting ? "描述更多线索，或直接选择上方的选项…" : "输入问题，或描述你记得的线索…"} />
+      {formDisclosure && <label className="field-disclosure">
+        <input ref={consent} key={value} type="checkbox" disabled={busy}/>
+        <span>允许本轮将相关原文交给云端模型。填表默认在本机整理。</span>
+      </label>}
       {uploadDisclosure && <small className="upload-disclosure" role="status">
         如需结合上传资料，发送后会将相关文件名和原文片段交给云端模型。
       </small>}

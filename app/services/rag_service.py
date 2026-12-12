@@ -48,8 +48,8 @@ from app.rag.query_logger import log_rag_query
 from app.rag.reranker import build_rerank_candidates, get_reranker
 from app.rag.retriever import retrieve_relevant_documents
 from app.schemas.rag import QueryResponse, SourceChunk
-from app.services import recent_uploads
-from app.services.workspace import lookup
+from app.services import document_catalog, document_tasks, recent_uploads
+from app.services.workspace import lookup, reading
 
 logger = logging.getLogger(__name__)
 
@@ -266,7 +266,15 @@ def _routing_history(memory):
                 pending_history=getattr(memory, "pending_messages", []))
 
 
-def _recover(processed, top_k):
+def _filter_for_answer(cid, results):
+    hits = list(results)
+    if not hits or reading.on_device():
+        return hits
+    protected = get_conversation_store().form_document_ids(cid) if cid else set()
+    return document_catalog.general_hits(hits, protected)
+
+
+def _recover(processed, top_k, cid=None):
     if "lookup" in processed:
         return lookup.answer(processed["lookup"])
     if "outcome" in processed:
@@ -282,6 +290,7 @@ def _recover(processed, top_k):
             question=text, top_k=plan.width, group_id=state.selected_group,
             excluded_groups=tuple(state.excluded_groups),
         )
+        hits = _filter_for_answer(cid, hits)
         if plan.should_rerank(len(hits)):
             try:
                 hits = _rerank_results(text, hits, len(hits), True)
@@ -347,8 +356,10 @@ def _scope_event(outcome):
 
 def _upload_reply(reply, conversation_id, turn_id, question, request):
     task = request.transition
-    reading = request.task in {"summary", "question"}
-    if task and task.status == "COMPLETED" and reading and not reply.verified:
+    reading = request.task in {"summary", "question", "extract"}
+    if task and getattr(reply, "partial", False):
+        task = task.model_copy(update={"status": "PARTIAL"})
+    elif task and task.status == "COMPLETED" and reading and not reply.verified:
         # Confirming a file is not confirmation of the fact being asked about.
         task = task.model_copy(update={"status": "INSUFFICIENT"})
     if task:
@@ -383,6 +394,7 @@ def query_rag(
     feedback: Feedback | None = None,
     upload_batch_id: str | None = None,
     allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ) -> QueryResponse:
     """用户正在进行实时 RAG 查询的时候，让后台 Memory 工作暂时不要抢推理资源"""
     with inference_coordinator.interactive():
@@ -395,6 +407,7 @@ def query_rag(
             feedback=feedback,
             upload_batch_id=upload_batch_id,
             allow_remote_upload=allow_remote_upload,
+            allow_remote_fields=allow_remote_fields,
             turn_id=turn_id,
         )
 
@@ -409,6 +422,7 @@ def _query_rag_impl(
     feedback: Feedback | None = None,
     upload_batch_id: str | None = None,
     allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ) -> QueryResponse:
     total_start = time.perf_counter()
     stage_timings: dict[str, float] = {}
@@ -416,11 +430,12 @@ def _query_rag_impl(
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
 
-    request = recent_uploads.route(
-        question, conversation_id, batch_id=upload_batch_id, allow_remote=allow_remote_upload, feedback=feedback,
+    request = document_tasks.route(
+        question, conversation_id, batch_id=upload_batch_id, allow_remote=allow_remote_upload,
+        allow_fields=allow_remote_fields, feedback=feedback,
     )
     if request:
-        return _upload_reply(recent_uploads.answer(request), conversation_id, turn_id, question, request)
+        return _upload_reply(document_tasks.execute(request), conversation_id, turn_id, question, request)
 
     context_start = time.perf_counter()
     memory = resolve_conversation_memory(conversation_id, history)
@@ -489,7 +504,7 @@ def _query_rag_impl(
         return response
 
     if enabled() and processed.get("recovery"):
-        return _commit_recovery(_recover(processed, top_k), conversation_id, turn_id, question)
+        return _commit_recovery(_recover(processed, top_k, conversation_id), conversation_id, turn_id, question)
 
     # RAG path — full pipeline
     retrieval_query = processed["rewritten_query"] or question
@@ -509,6 +524,7 @@ def _query_rag_impl(
         question=retrieval_query,
         top_k=retrieval_k,
     )
+    retrieved_results = _filter_for_answer(conversation_id, retrieved_results)
     step3_elapsed = time.perf_counter() - step3_start
     stage_timings["retrieval"] = step3_elapsed
     logger.info("[RAG][STEP 3] 一阶检索完成，命中 %d 条，耗时 %.3fs", len(retrieved_results), step3_elapsed)
@@ -618,7 +634,7 @@ async def _upload_events(request):
             loop.call_soon_threadsafe(queue.put_nowait, (done, total))
 
     work = asyncio.create_task(asyncio.to_thread(
-        recent_uploads.answer, request, progress=update, cancelled=cancelled,
+        document_tasks.execute, request, progress=update, cancelled=cancelled,
     ))
     work.add_done_callback(lambda _: queue.put_nowait(None))
     try:
@@ -643,6 +659,7 @@ async def query_rag_stream(
     feedback: Feedback | None = None,
     upload_batch_id: str | None = None,
     allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ):
     """Stream one interactive query while background memory work stays idle."""
     with inference_coordinator.interactive():
@@ -655,6 +672,7 @@ async def query_rag_stream(
             feedback=feedback,
             upload_batch_id=upload_batch_id,
             allow_remote_upload=allow_remote_upload,
+            allow_remote_fields=allow_remote_fields,
             turn_id=turn_id,
         ):
             yield event
@@ -670,6 +688,7 @@ async def _query_rag_stream_impl(
     feedback: Feedback | None = None,
     upload_batch_id: str | None = None,
     allow_remote_upload: bool = False,
+    allow_remote_fields: bool = False,
 ):
     """Async generator that yields SSE-formatted events for streaming RAG responses."""
     total_start = time.perf_counter()
@@ -680,21 +699,28 @@ async def _query_rag_stream_impl(
 
     try:
         request = await asyncio.to_thread(
-            recent_uploads.route, question, conversation_id, batch_id=upload_batch_id,
-            allow_remote=allow_remote_upload, feedback=feedback,
+            document_tasks.route, question, conversation_id, batch_id=upload_batch_id,
+            allow_remote=allow_remote_upload,
+            allow_fields=allow_remote_fields, feedback=feedback,
         )
         if request:
             start = time.perf_counter()
             if request.explanation:
                 waiting = request.task == "clarify_documents"
                 scope_label = {"clarify_documents": "需要你确认", "end_selection": "已停止查找", "no_match": "没有匹配的文件"}
-                count = len(request.transition.pending.options) if waiting else len(request.scope)
+                if waiting:
+                    count = len(request.transition.pending.options)
+                elif request.transition and request.transition.document_plan:
+                    count = len(request.transition.document_plan.documents)
+                else:
+                    count = len(request.scope)
                 yield _status_event("scope", "completed", scope_label.get(request.task, "已核对范围"),
                                     elapsed_seconds=start - total_start, detail=request.explanation,
                                     candidate_count=count, needs_confirmation=waiting)
-            phase = "reading" if request.task in {"summary", "question"} else "uploads"
+            phase = "reading" if request.task in {"summary", "question", "extract"} else "uploads"
             if request.task not in {"clarify_documents", "end_selection", "no_match"}:
-                yield _status_event(phase, "running", "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…")
+                message = "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…"
+                yield _status_event(phase, "running", "正在逐项整理字段…" if request.task == "extract" else message)
             async for event in _upload_events(request):
                 if isinstance(event, recent_uploads.Reply):
                     reply = event
@@ -704,6 +730,10 @@ async def _query_rag_stream_impl(
             yield _sse_event("routing", {"routing": reply.routing, "conversation_id": conversation_id})
             if request.task not in {"clarify_documents", "end_selection", "no_match"}:
                 progress = "已核对上传记录" if phase == "uploads" else "已按文件版本核对"
+                if request.task == "extract":
+                    progress = "已逐项核对可读原文"
+                if response.action == "PARTIAL":
+                    progress = "已整理可核对的部分"
                 if phase == "reading" and not reply.verified:
                     progress = "仅提供原文摘录" if any(s.quote for s in reply.sources) else "依据不足"
                 yield _status_event(phase, "completed", progress, elapsed_seconds=time.perf_counter() - start,
@@ -867,7 +897,7 @@ async def _query_rag_stream_impl(
         started = time.perf_counter()
         yield _status_event("retrieval", "running", "正在核对项目记录…" if checking else "正在核对候选原文…")
         try:
-            outcome = await asyncio.to_thread(_recover, processed, top_k)
+            outcome = await asyncio.to_thread(_recover, processed, top_k, conversation_id)
             status = {"ANSWER": "已核对回答依据", "CLARIFY": "找到多个可能的来源",
                       "INSUFFICIENT": "暂未找到足够依据", "CANCELLED": "已结束查找"}
             if checking and outcome.citations and outcome.actions[-1] == "INSUFFICIENT":
@@ -1027,7 +1057,7 @@ async def _query_rag_stream_impl(
             question=retrieval_query,
             top_k=retrieval_k,
         )
-        retrieved_results = list(retrieved_results)
+        retrieved_results = await asyncio.to_thread(_filter_for_answer, conversation_id, retrieved_results)
     except asyncio.CancelledError:
         logger.info(
             "SSE request cancelled during retrieval conversation=%s",

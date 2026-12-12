@@ -121,6 +121,7 @@ function uploadOptions(upload) {
   return {
     upload_batch_id: upload?.batchId,
     allow_remote_upload: Boolean(upload?.allowRemote),
+    allow_remote_fields: upload?.allowFields === true,
   };
 }
 

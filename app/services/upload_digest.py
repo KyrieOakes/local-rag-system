@@ -6,16 +6,15 @@ from dataclasses import dataclass, replace
 from functools import partial
 import re
 
-from app.rag.answer_guard import DECIDED, NEGATED, PROVISIONAL
+from app.rag.answer_guard import DECIDED, NEGATED, PROVISIONAL, prose
 from app.rag.record_facts import facts
 from app.schemas.rag import SourceChunk
 from app.services.workspace import reading
 
 _WORKERS = 3
 _OVERVIEW = """你在给同事归纳一批文件。下方是逐份核过原文的要点，用户将直接看到每份要点。
-先用一句简练的中文直答，串起这批资料的主线。概括到用户能做的事，避免拼接名词，最多 50 字。
-如果问主要提升，优先写带给使用者的实际变化。测试、对照、计划与已经实现的变化要区分。
-描述实际使用流程，比如从操作、找回到核对。用要点里出现的动词和对象，不堆标题、配置和指标。
+先用一句自然的中文直答，串起这批资料的主线，最多 50 字。根据问题和材料本身选择重点，避免拼接标题。
+只使用要点里出现的动词和对象。描述安排时区分计划与已发生的事。只有在讨论产品改进时，才优先写使用者感受到的实际变化。
 用户问具体问题时，如果各篇给的是不同情境下的处理方法，直接留空让用户看分项回答。
 如果这批是功能改进加实验验证，把直接可用的变化排在前面，把实验、效果对照、性能选型验证排在末尾，
 并在 checks 单独列出这些验证类的编号。其他类型资料或界限不清的情况将 checks 留空。
@@ -90,11 +89,11 @@ def _supported(lead, notes):
 
 
 _EVALUATION = re.compile(r"实测|实验|测试|验收|样本|基准|耗时|延迟|对照|测量|性能|命中率|回归|压测|最慢请求|选对")
-_PRODUCT = re.compile(r"改进|提升|优化|更新|迭代|功能|做了|改了|改动|干了|成果|解决|面试|亮点|好在哪|有啥用|忙活")
+_PRODUCT = re.compile(r"改进|提升|优化|迭代|功能|改动|研发|开发|产品")
 
 
 def _group_checks(request, raw, verified, order):
-    if not (_PRODUCT.search(request.question) or request.style) or len(verified) < 3:
+    if not _PRODUCT.search(request.question) or len(verified) < 3:
         return [verified[i] for i in order]
     suggested = raw.get("checks")
     suggested = {i for i in suggested if type(i) is int} if isinstance(suggested, list) else set()
@@ -123,15 +122,15 @@ def synthesize(request, notes):
     try:
         prompt = _OVERVIEW
         if request.style == "brief":
-            prompt += "用户只想看一句话。只写一句，沿用要点中的动词和对象，说清两三项实际变化。"
+            prompt += "用户只想看一句话。只写一句，沿用要点中的动词和对象，说清核心内容。"
         elif request.style == "pick":
-            prompt += "用户想挑一件最值得讲的事。将问题和解决方法最具体、用户能感受到变化的要点排第一。"
+            prompt += "用户想挑一件最值得讲的事。将最切题、有具体事实佐证的要点排第一。"
         raw = reading.structured(prompt, data, tokens=384, quick=True)
     except Exception:
         # A connector sentence is optional. Keep all checked findings.
         raw = {}
     lead = raw.get("overview")
-    lead = lead.strip() if isinstance(lead, str) else ""
+    lead = prose(lead) if isinstance(lead, str) else ""
     order = raw.get("order")
     if (not isinstance(order, list) or not all(type(i) is int for i in order)
             or len(order) != len(verified) or set(order) != set(verified)):
@@ -142,6 +141,6 @@ def synthesize(request, notes):
             or (request.style and re.search(r"[。？！]", lead[:-1]))):
         lead = ""
         if len(ordered) > len(basis) and not request.style:
-            lead = f"从这批记录看，你主要改进了 {len(basis)} 个环节，另有 {len(ordered) - len(basis)} 项验证。"
+            lead = f"这批记录里有 {len(basis)} 份主要内容，另有 {len(ordered) - len(basis)} 份涉及验证。"
     ordered.extend(n for n in notes if not n.verified)
     return lead, ordered

@@ -57,8 +57,12 @@ export function clarificationPrompt(content, options) {
 
 export function recentHistory(messages) {
   const failed = new Set(messages.filter(m => m.failed).map(m => m.id));
+  // Local upload replies can contain the filename or a literal fallback
+  // excerpt. Keep both halves in the transcript, out of later model history.
   return messages
-    .filter(m => !m.failed && !failed.has(m.replyId) && !m.streaming)
+    .filter((m, i) => !m.failed && !failed.has(m.replyId) && !m.streaming &&
+      !m.routing?.startsWith("upload") &&
+      !(m.role === "user" && messages[i + 1]?.routing?.startsWith("upload")))
     .slice(-20)
     .map(({ role, content }) => ({ role, content }));
 }

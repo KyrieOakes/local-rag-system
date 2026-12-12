@@ -9,6 +9,7 @@ for backward compatibility.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 import uuid
@@ -123,6 +124,81 @@ def _sync_legacy_checksum(
     )
 
 
+def record_upload_order(conn: sqlite3.Connection, collection: str, batch: str, seq: int,
+                        offset: int, refs: list) -> None:
+    """Persist successful positions in the same transaction as their receipt."""
+    if not refs or batch.startswith("legacy-"):
+        return
+    observed = time.strftime("%Y-%m-%dT%H:%M:%S")
+    saved = conn.executemany("""
+        INSERT INTO document_upload_order
+            (collection_name, document_id, version_id, batch_id, seq, position, observed_at)
+        SELECT collection_name, document_id, version_id, ?, ?, ?, ?
+        FROM document_registry
+        WHERE collection_name=? AND document_id=? AND version_id=? AND origin='upload' AND version_id<>''
+        ON CONFLICT(collection_name, document_id) DO UPDATE SET
+            position=CASE WHEN batch_id=excluded.batch_id THEN MIN(position, excluded.position)
+                          ELSE excluded.position END,
+            version_id=excluded.version_id, batch_id=excluded.batch_id, seq=excluded.seq,
+            observed_at=excluded.observed_at
+    """, ((batch, seq, offset + index, observed, collection, key, version)
+          for index, key, version, _ in refs if isinstance(key, str) and isinstance(version, str)))
+    if saved.rowcount:
+        # Stamp preceding pages too. Re-uploading or deleting the last page
+        # later must not move the remaining documents behind another batch.
+        conn.execute("""
+            UPDATE document_upload_order SET seq=?, observed_at=?
+            WHERE collection_name=? AND batch_id=? AND seq<>?
+        """, (seq, observed, collection, batch, seq))
+
+
+def _init_upload_order(conn: sqlite3.Connection) -> None:
+    """One row per active upload. The chat receipt retention policy is independent."""
+    exists = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='document_upload_order'"
+    if conn.execute(exists).fetchone():
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    if conn.execute(exists).fetchone():  # A concurrent initializer finished first.
+        return
+    conn.execute("""
+        CREATE TABLE document_upload_order (
+            collection_name TEXT NOT NULL, document_id TEXT NOT NULL, version_id TEXT NOT NULL,
+            batch_id TEXT NOT NULL, seq INTEGER NOT NULL, position INTEGER NOT NULL,
+            observed_at TEXT NOT NULL, PRIMARY KEY (collection_name, document_id)
+        ) WITHOUT ROWID
+    """)
+    conn.execute("CREATE INDEX idx_document_upload_batch ON document_upload_order(collection_name, batch_id)")
+    # Cover deletion by ID, path, and replacement through the cleanup queue.
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS upload_order_delete AFTER DELETE ON document_registry
+        BEGIN
+            DELETE FROM document_upload_order
+            WHERE collection_name=OLD.collection_name AND document_id=OLD.document_id;
+        END
+    """)
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS upload_order_replace AFTER UPDATE OF version_id, origin ON document_registry
+        WHEN OLD.version_id<>NEW.version_id OR NEW.origin<>'upload'
+        BEGIN
+            DELETE FROM document_upload_order
+            WHERE collection_name=OLD.collection_name AND document_id=OLD.document_id;
+        END
+    """)
+    # Old receipts have no timestamps. Observation time is an upper bound,
+    # not a reconstruction of when an unchanged document was uploaded.
+    for page in conn.execute("SELECT * FROM upload_receipts ORDER BY seq"):
+        try:
+            refs = json.loads(page["refs"])
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(refs, list):
+            continue
+        valid = [r for r in refs if isinstance(r, list) and len(r) == 4
+                 and type(r[0]) is int and 0 <= r[0] < page["result_count"]
+                 and isinstance(r[1], str) and isinstance(r[2], str)]
+        record_upload_order(conn, page["collection_name"], page["batch_id"], page["seq"], page["part"], valid)
+
+
 def init_db() -> None:
     """Create the registry and migrate legacy checksum rows in place."""
     with _get_conn() as conn:
@@ -171,6 +247,7 @@ def init_db() -> None:
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_upload_receipts_recent "
                      "ON upload_receipts(collection_name, seq)")
+        _init_upload_order(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS document_cleanup_queue (

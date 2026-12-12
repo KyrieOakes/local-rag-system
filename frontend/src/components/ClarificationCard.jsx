@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useRef } from "react";
 import { ReadingContext } from "./readingContext";
 import Icon from "./Icon";
 import { feedbackFor } from "../clarification";
@@ -11,12 +11,13 @@ function actions(task) {
 
 function DocumentChoices({ task, choose, disabled }) {
   const { remote } = useContext(ReadingContext);
+  const consent = useRef(null);
   return (
     <section className="clarify choose-docs" aria-label="确认文件范围">
       <div className="doc-options">
         {task.options.map(({ option_id: id, label, source }) => (
           <div className="clarify-option" key={id}>
-            <button type="button" title={source} disabled={disabled} onClick={() => choose(id, label)}>
+            <button type="button" title={source} disabled={disabled} onClick={() => choose(id, label, consent.current?.checked)}>
               <span aria-hidden="true">{id}</span>{label}<Icon name="right" size={16}/>
             </button>
           </div>
@@ -29,15 +30,19 @@ function DocumentChoices({ task, choose, disabled }) {
         <button type="button" disabled={disabled} onClick={() => choose("cancel", "结束")}>结束</button>
       </div>
       <p>也可以回复编号，或再说一个你记得的关键词。
-        {remote && !task.local_only && " 确认后，所选文件的原文片段会交给云端模型。"}
+        {remote && !task.local_only && !task.private_read && " 确认后，所选文件的原文片段会交给云端模型。"}
       </p>
+      {remote && !task.local_only && task.private_read && <label className="field-disclosure">
+        <input ref={consent} key={task.revision} type="checkbox" disabled={disabled}/>
+        <span>允许本次点选后将所选文件的相关原文交给云端模型</span>
+      </label>}
     </section>
   );
 }
 
 export default function ClarificationCard({ task, disabled, onSelect }) {
-  function choose(id, text) {
-    onSelect(text, feedbackFor(task, id));
+  function choose(id, text, allowFields = false) {
+    onSelect(text, feedbackFor(task, id), allowFields);
   }
   if (task.kind === "documents") return <DocumentChoices task={task} choose={choose} disabled={disabled}/>;
   return (

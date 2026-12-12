@@ -15,6 +15,8 @@ const unrelated = /^(?:你好|谢谢|好的|行|没事|知道了|没问题|不�
 const onlyCount = /^(?:那|我|你|所以|就|只有|是|这次|刚才|总共|一共|总计|全部|有|上传了|刚上传的|这批){0,6}(?:这(?:些|几[个份篇]|[一二两三四五六七八九十\d]+[个份篇])(?:文件|文档|资料)?(?:了|而已|是全部)?(?:吗|么|对吗|对吧|是吗)|多少[份个篇]?|几[个份篇]|[零〇一二三四五六七八九十两\d]+[个份篇](?:吗|么|对吗|是吗|对吧)|还有(?:没有)?(?:其他|别的|更多)?)(?:文件|文档|资料|了|吗|呢|啊|呀|么|来着)*$/;
 const confirmSet = /^(?:那|嗯|好|好的|对|是|行|可以|就|就是|只看|就看|就选){0,4}[这那](?:几[个份篇本条张]|些|一批|批|[一二两三四五六七八九十\d]+[个份篇本])(?:文件|文档|资料|材料|报告|日志)?(?:就行|好了|吧|呢|啊|啦|呀|了|呗)*$/;
 const compact = text => text.replace(/[\s，,。！？!?；;：:「」“”《》]/g, "");
+// A conversational transition alone does not refer back to a file.
+const standalone = /^那(?:么)?(?:请问)?(?:什么是(?!这|那|文中|原文)|\d+(?:\.\d+)?[+＋*/×÷减加乘除-]\d)/;
 
 // Keep disclosure available when reopening an older conversation whose
 // continuation went to ordinary retrieval. Never reuse its generic sources.
@@ -22,7 +24,7 @@ export function previousUpload(messages) {
   for (let i = messages.length - 1; i >= 0 && i >= messages.length - 5; i -= 2) {
     const reply = messages[i];
     if (reply?.role !== "assistant" || reply.failed || reply.streaming) break;
-    if (reply.routing === "upload_end") break;
+    if (reply.routing === "upload_end" || reply.routing === "upload_form_end") break;
     if (reply.routing?.startsWith("upload")) return reply;
     const prompt = compact(messages[i - 1]?.content || "");
     if (reply.routing !== "rag" || prompt.length > 100 || !(
@@ -46,6 +48,7 @@ export function choiceContext(task, feedback, remote) {
       task.revision !== feedback.revision) return undefined;
   const read = task.options.some(option => option.option_id === feedback.option_id) ||
     (feedback.option_id === "all" && task.allow_all);
+  if (task.private_read) return { allowRemote: false, privateRead: Boolean(read && !task.local_only) };
   return { allowRemote: Boolean(read && remote && !task.local_only) };
 }
 
@@ -56,27 +59,61 @@ export function uploadSubject(source) {
 
 export function uploadContext(text, fresh, previous, remote) {
   const input = compact(text);
-  if (!input || input.length > 600) return {};
+  if (!input || text.length > 600) return {};
   const explicit = /上传|导入|传给你|刚传|刚才传|传了|最近传|发给你/.test(input);
   const prior = previous?.role === "assistant" && previous.routing?.startsWith("upload");
   // A short reply may rely entirely on the last topic. Show the notice
   // before the server resolves it, even without the words 上传 or 总结.
-  if (unrelated.test(input)) return {};
+  if (unrelated.test(input) || standalone.test(input)) return {};
   const follow = (fresh || prior) && input.length <= 120;
   const document = documentRequest(input);
-  if (!explicit && !follow && !document) return {};
+  const form = /简历|履历|个人档案|求职材料|应聘登记|网申|校招|填.{0,8}(?:表|单|资料|信息|系统)|按字段|(?:提取|抽取).{0,16}(?:资料|信息|字段|合同|发票)|表单|表格|个人信息|完整信息|全部详细信息|(?:^|[^a-z])(?:cv|resume)(?![a-z])/i.test(input);
+  const continuing = previous?.routing?.startsWith("upload_form") &&
+    !/开发日志|会议纪要|我刚(?:刚|才)?(?:上传|发|传)了(?:什么|啥)|重新找|换一份|其他文件/.test(input);
+  if (!explicit && !follow && !document && !form && !continuing) return {};
   const metadata = document && /只(?:列|说|要|看).{0,4}(?:标题|文件名|名字)|多少[份个篇本]|(?:有|一共|上传了|写了)几[篇份个本]|数量/.test(input)
     && !/分别|各自|写了些|概括|归纳|总结|主要内容/.test(input);
   const listing = /(?:上传|导入|传)(?:过|了|的是|的文件是)?(?:个|些|什么)?(?:啥|什么|几个|几份|多少|哪些|哪几|文件名|成功)/.test(input)
     && !summarize.test(input) && !topic.test(input) && !/为什么|怎么|为啥|如何|怎么回事/.test(input);
   const choosing = previous?.clarification?.kind === "documents";
   const count = onlyCount.test(input) || (confirmSet.test(input) && !fresh && prior && !choosing && previous.routing !== "uploads");
-  const noRead = /(?:不要|不必|不用|不需要|先别|别|无需)(?:帮我|你|再)?(?:总结|概括|解读|摘要|分析|回答|读)|只在本地|仅本地|别发.{0,4}云|不要.{0,4}云|不要外发|不传.{0,3}云|不发.{0,4}云|换个话题|全库搜索/.test(input);
+  const noRead = /(?:不要|不必|不用|不需要|先别|别|无需)(?:帮我|你|再)?(?:总结|概括|解读|摘要|分析|回答|读)|(?:只在|仅在|仅|用)本(?:机|地)|(?:别发|不要|不能|禁止|不允许|不调用|不发|不传|不上).{0,6}(?:云|外发)|换个话题|全库搜索/.test(input);
+  if (form || continuing) {
+    // This switch is offered afresh on each turn. Never fall back to the
+    // broader upload permission, or turn "之前" into "刚刚".
+    const pinned = fresh && !/之前|以前|先前|上次|历史/.test(input) &&
+      /这批|刚(?:才|刚)?(?:传|发|上传)|这次上传|这份|这张|这个文件|新上传/.test(input);
+    return {
+      batchId: pinned ? fresh : undefined, allowRemote: false,
+      privateRead: !noRead && !previous?.clarification?.local_only &&
+        !/^(?:取消|结束|都不是|都不对|记不清了?)$|只用本地|本机处理|本地处理|不走云端|不发云端|禁止外发/.test(input),
+    };
+  }
   return {
     batchId: !explicit && !choosing && fresh ? fresh : undefined,
     allowRemote: Boolean(remote && !listing && !count && !noRead && !metadata &&
       !previous?.clarification?.local_only && !/^(?:取消|结束|都不是|都不对|记不清了?)$/.test(input)),
   };
+}
+
+// Sections and their citations share paragraph numbers, not display order.
+// For older or interrupted replies, render the original text intact.
+export function fieldSections({ content, streaming, routing }, pages) {
+  if (streaming || !content || !["upload_form_fields", "upload_form_partial"].includes(routing)) return null;
+  const [intro, ...parts] = content.split("\n\n");
+  if (!intro || !parts.length) return null;
+  const sections = [];
+  for (const [index, part] of parts.entries()) {
+    const page = pages.findIndex(p => p.claim_index === index + 1 && p.quote && p.evidence_id);
+    const [heading, ...body] = part.split("\n");
+    if (page < 0 || !heading || !body.length) return null;
+    const rows = body.map(line => {
+      const pair = line.match(/^([^：。！？]{1,14})：(.+)$/u);
+      return pair ? { field: pair[1], value: pair[2] } : { value: line };
+    });
+    sections.push({ heading, page, rows, text: body.join("\n") });
+  }
+  return { intro, sections };
 }
 
 // Keep filenames in persisted text and clipboard. The viewer replaces only

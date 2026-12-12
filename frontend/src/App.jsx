@@ -223,9 +223,10 @@ export default function App() {
     }
   }
 
-  function send(text = input, feedback) {
+  function send(text = input, feedback, allowFields = false) {
     const context = feedback ? choiceContext(chat.pending?.clarification, feedback, remote) : text === input ? upload : undefined;
-    if (!chat.send(text, feedback, force, context)) return;
+    const consent = !!(context?.privateRead && remote && allowFields);
+    if (!chat.send(text, feedback, force, { ...context, allowFields: consent })) return;
     setFreshBatch(null);
     if (!feedback) setInput("");
     if (!mobile) requestAnimationFrame(() => inputRef.current?.focus());
@@ -253,6 +254,7 @@ export default function App() {
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
     onSend={send} onStop={chat.stop} onUpload={() => open("upload")}
     brief={requestedBrief} groups={catalogue.groups} uploadDisclosure={upload.allowRemote}
+    formDisclosure={remote && upload.privateRead}
     waiting={!!chat.pending} force={force} setForce={setForce}/>;
   // Discard the drawer when the persistent desktop navigation takes over.
   if (!mobile && panel === "drawer") setPanel("");

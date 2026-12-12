@@ -17,21 +17,28 @@ from app.rag.ingestion.bulk_writer import (
 )
 from app.rag.ingestion.checksum_store import ChecksumStore
 from app.rag.ingestion.ingest_pipeline import _ingestion_lock
+from app.services.upload_receipts import upload_order
 from app.utils.file_utils import remove_upload_file
 
 
 def list_documents() -> list[dict]:
-    """List indexed logical documents, including stable IDs for new records."""
-    documents = list_indexed_documents(settings.qdrant_collection)
-    current = {row["document_id"]: row for row in ChecksumStore().current_records(settings.qdrant_collection)}
-    result = []
+    """List recent uploads first, then directory and legacy entries in index order."""
+    collection = settings.qdrant_collection
+    documents = list_indexed_documents(collection)
+    current = {row["document_id"]: row for row in ChecksumStore().current_records(collection)}
+    uploads, others = {}, []
     for indexed in documents:
         item = {key: value for key, value in indexed.items() if key != "legacy"}
         record = current.get(item.get("document_id"))
         if record and record["source"] == item["source"]:
             item.update(version_id=record["version_id"], origin=record["origin"])
-        result.append(item)
-    return result
+            if record["origin"] == "upload":
+                uploads[item["document_id"]] = item
+                continue
+        others.append(item)
+    # current_records already breaks ingestion-time ties by source and ID.
+    versions = {key: row["version_id"] for key, row in current.items() if key in uploads}
+    return [uploads[key] for key in upload_order(collection, versions)] + others
 
 
 def _looks_like_document_id(value: str) -> bool:

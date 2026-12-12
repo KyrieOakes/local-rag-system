@@ -41,6 +41,7 @@ class QueryRequest(BaseModel):
         description="Optional server receipt for a user-selected upload batch",
     )
     allow_remote_upload: bool = Field(default=False, strict=True, description="Allow sending upload excerpts for this turn")
+    allow_remote_fields: bool = Field(default=False, strict=True, description="Explicit per-turn opt-in for form and resume reading")
     feedback: Feedback | None = None
     force_rag: bool = Field(False, description="Force RAG retrieval regardless of routing decision")
 
@@ -73,7 +74,7 @@ class QueryResponse(BaseModel):
     answer: str
     sources: list[SourceChunk]
     conversation_id: str
-    routing: str  # rag, direct, greeting, uploads, upload_count/summary/question/clarify/end
+    routing: str  # rag, direct, greeting, uploads, upload_count/summary/question/clarify/end, upload_form_*
     conversation_persisted: bool = True
     clarification: Clarification | DocumentClarification | None = Field(default=None, exclude_if=lambda value: value is None)
     action: str | None = Field(default=None, exclude_if=lambda value: value is None)

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { deleteDocument, deleteDocuments } from "../api";
-import { basename, groupByFolder, toggleSelection, versionKey } from "../importPlan";
+import { basename, folderOf, groupByFolder, toggleSelection, versionKey } from "../importPlan";
 import { documentTitle, filterByText } from "../presentation";
 import { Dialog, IconButton, SearchField } from "./Dialog";
 import Icon from "./Icon";
@@ -34,6 +34,7 @@ function ConfirmRemoval({ docs, progress, onClose, onDelete }) {
 
 export function Library({ documents, refresh, onClose, onUpload }) {
   const [query, setQuery] = useState("");
+  const [byFolder, setByFolder] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState(new Set());
   const [targets, setTargets] = useState(null);
@@ -44,7 +45,7 @@ export function Library({ documents, refresh, onClose, onUpload }) {
   const filtered = filterByText(items, query, d => documentTitle(d.source) + " " + d.source);
   const available = filtered.filter(versionKey);
   const picked = available.filter(d => selected.has(versionKey(d)));
-  const groups = groupByFolder(filtered);
+  const groups = byFolder ? groupByFolder(filtered) : [["", filtered]];
   const allSelected = available.length > 0 && picked.length === available.length;
 
   function resetSelection() {
@@ -92,6 +93,12 @@ export function Library({ documents, refresh, onClose, onUpload }) {
             onChange={value => { setQuery(value); setSelected(new Set()); }} />
           <IconButton label="刷新文档" name="restart" disabled={pending}
             onClick={() => { resetSelection(); setReport(null); refresh(); }} />
+        </div>
+        <div className="library-controls">
+          <div className="segments" role="group" aria-label="文档排列方式">
+            <button type="button" aria-pressed={!byFolder} onClick={() => setByFolder(false)}>最近上传</button>
+            <button type="button" aria-pressed={byFolder} onClick={() => setByFolder(true)}>按文件夹</button>
+          </div>
           <button className="flat-action" disabled={!selecting && (pending || !available.length)}
             onClick={() => { setReport(null); if (selecting) resetSelection(); else setSelecting(true); }}>
             {selecting ? "取消" : "批量选择"}
@@ -110,15 +117,15 @@ export function Library({ documents, refresh, onClose, onUpload }) {
           </details> : <span>已删除 {report.count} 份文档</span>}
           <IconButton label="收起结果" name="close" size={14} onClick={() => setReport(null)}/>
         </div>}
-        <div className="sheet-scroll">
+        <div className="sheet-scroll" key={byFolder ? "folders" : "recent"}>
           {pending ? <p className="empty">正在读取文档…</p>
             : failed ? <p className="empty">无法读取文档，请检查连接后刷新。</p>
             : !filtered.length ? <p className="empty">{query ? "没有匹配的文档" : "上传文档后，就能在这里查看。"}</p>
             : groups.map(([folder, docs]) => {
-              const eligible = docs.filter(versionKey);
+              const eligible = selecting && byFolder ? docs.filter(versionKey) : [];
               const checked = eligible.every(d => selected.has(versionKey(d)));
               const heading = folder || "独立文件";
-              const grouped = docs.length > 1 || !folder || documentTitle(docs[0].source) === docs[0].source;
+              const grouped = byFolder && (docs.length > 1 || !folder || documentTitle(docs[0].source) === docs[0].source);
               return <section key={folder}>
                 {grouped && <h3 className="doc-folder">
                   <span>{heading} · {docs.length}</span>
@@ -131,9 +138,10 @@ export function Library({ documents, refresh, onClose, onUpload }) {
                   const title = documentTitle(doc.source);
                   const key = versionKey(doc);
                   const selectedHere = selected.has(key);
-                  const detail = title !== doc.source || (!grouped && folder) ? doc.source + " · " : "";
-                  const inner = <span>{folder && title === doc.source ? basename(doc.source) : title}
-                    <small>{detail}{doc.chunks ?? 0} 个片段{selecting && !key && " · 旧版文档，请单独处理"}</small>
+                  const detail = title !== doc.source ? doc.source : grouped ? "" : folderOf(doc.source);
+                  const inner = <span>{title === doc.source ? basename(doc.source) : title}
+                    <small>{detail && detail + " · "}{doc.origin === "directory" && "目录索引 · "}
+                      {doc.chunks ?? 0} 个片段{selecting && !key && " · 旧版文档，请单独处理"}</small>
                   </span>;
                   return <div className={"file-row" + (selectedHere ? " picked" : "")} key={doc.document_id || doc.source}>
                     {selecting ? <label className="file-open">

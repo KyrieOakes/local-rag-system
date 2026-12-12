@@ -154,6 +154,10 @@ relative_paths=project/frontend/README.md
 
 旧索引没有稳定 ID 时，`document_id` 可能为 `null`。当前登记项另有 `version_id` 和 `origin`（`upload` 或 `directory`）。仅可批量操作能核对版本的项目。
 
+列表先显示手动上传的文件。按最近一次有效上传的批次从新到旧排列，同批保留提交顺序，即使分段请求乱序完成也沿用原顺序。再次上传相同版本时，文件只显示一次，并移到最近一次上传的位置。每个集合为问答保留最近 32 批回执。列表顺序单独保存，回执过期不会删除文件或改变已记录的顺序。
+
+升级时从仍有效的回执恢复顺序。没有排序记录的上传文件使用登记时间，仅在时间确实更晚时排到已知批次前。同一秒内无法分辨的旧文件按 `source`、`document_id` 保持稳定顺序。目录扫描项和无法核对登记信息的旧索引项最后按原索引顺序返回。
+
 ### `POST /documents/delete-batch`
 
 请求提供 1 至 100 个不重复的 UUID 及预期版本。多传路径、缺少版本或 ID 重复时返回 422，整批不执行。
@@ -256,7 +260,9 @@ X-Content-Type-Options: nosniff
 | `history[].content` | 最大 100000 字符 |
 | `force_rag` | 默认 `false` |
 | `upload_batch_id` | 可选。上传结果的批次 UUID 或系统恢复的 `legacy-` 编号，按当前集合校验 |
-| `allow_remote_upload` | 严格布尔值，默认 `false`。仅允许本轮使用云端判断上传追问意图、解读相关片段和归纳核过的要点 |
+| `allow_remote_upload` | 严格布尔值，默认 `false`。仅允许本轮使用云端判断普通上传追问意图、解读相关片段和归纳核过的要点 |
+| `allow_remote_fields` | 严格布尔值，默认 `false`。仅允许本轮将单份资料整理任务的相关问题和原文交给云端模型，包括选定文件后的解读 |
+| `feedback` | 可选。提交当前会话的 `session_id`、`revision` 和 `option_id`，用于回答待确认的问题 |
 
 `history` 不是服务端长期记忆的替代品，只用于并行请求、连接中断和旧版本遗留状态下的浏览器尾部对账。
 
@@ -298,6 +304,13 @@ X-Content-Type-Options: nosniff
 | `upload_question` | 基于指定批次、编号或核实过的线索回答。文件名有多个匹配时先选编号 |
 | `upload_clarify` | 等待确认候选文件。只返回标题等元数据，`sources` 为空 |
 | `upload_end` | 取消、超过确认次数或没有匹配的文件 |
+| `upload_form_clarify` | 等待确认一份资料，`action=CLARIFY`，`sources` 为空 |
+| `upload_form_locate` | 已定位文件并核对版本，尚未整理内容 |
+| `upload_form_fields` | 按所需栏目返回可核对的字段和出处 |
+| `upload_form_partial` | 仅能整理部分字段，`action=PARTIAL`，正文说明限制 |
+| `upload_form_answer` | 在选定版本内问答或概括，`action` 为 `ANSWER` 或 `PARTIAL` |
+| `upload_form_empty` | 已定位文件，但无法读取、缺少所需授权或没有可核对的依据 |
+| `upload_form_end` | 取消、无法确定文件或选定版本已失效，`action` 为 `CANCELLED` 或 `INSUFFICIENT` |
 
 `sources[].score` 是当前 dense、BM25、RRF/DBSF 或 Rerank 策略的最终排序分数，不保证跨策略同量纲。客户端只应在相同策略与配置内比较，不应使用一个固定阈值解释所有分数。
 
@@ -305,6 +318,7 @@ X-Content-Type-Options: nosniff
 
 | 状态码 | 场景 |
 |---:|---|
+| 409 | 选择已过期、跨会话提交或候选版本失效 |
 | 413 | 当前问题无法装入配置的上下文窗口 |
 | 422 | 请求模型校验失败 |
 | 500 | 查询链路失败；响应不暴露内部异常 |
@@ -329,7 +343,7 @@ X-Content-Type-Options: nosniff
 {"question":"帮我总结一下","conversation_id":"example","allow_remote_upload":true}
 ```
 
-解读响应中的 `sources` 另含 `quote`、`content` 和 `evidence_id`。`upload_position` 从 1 开始，按整个上传操作的原顺序计数。一个文件可有多条依据，不生成检索分数。读取失败或版本变化时不改查全库。无云端授权时只展示明确标明的本机摘录。SSE 增加 `uploads` 或 `reading` 进度阶段，之后复用 `routing`、`token`、`sources` 和 `done` 事件。
+解读响应中的 `sources` 另含 `quote`、`content` 和 `evidence_id`。`upload_position` 从 1 开始，按整个上传操作的原顺序计数。一个文件可有多条依据，不生成检索分数。读取失败或版本变化时不改查全库。使用本地模型可直接解读。配置云端模型但本轮未授权普通上传解读时，可展示标明出处的本机摘录。SSE 增加 `uploads` 或 `reading` 进度阶段，之后复用 `routing`、`token`、`sources` 和 `done` 事件。
 
 #### 多文件与追问
 
@@ -400,6 +414,44 @@ X-Content-Type-Options: nosniff
 - 确认范围后，有核验过的回答才返回 `ANSWER`。缺少证据、只有原文预览或超过追问上限时返回 `INSUFFICIENT`。取消时返回 `CANCELLED`。多文件中有些未能核实时，应结合逐项提示和实际引文判断覆盖面。
 - `status` 的 `scope` 步骤给出本次判断的 `detail` 和 `metadata.candidate_count`。文件确认另含 `metadata.needs_confirmation`。有待选项时不进入 `reading`。确认卡片由 `clarification` 事件传递，最终动作在 `done.action`。
 
+#### 找到一份资料，按字段整理或继续提问
+
+同步和流式接口都接受这类请求。未限定批次时，可以跨批次查找当前集合内仍有效的手动上传文件，包括回执已过期的文件。指定 `upload_batch_id` 或明确说“刚上传的”时只查对应批次。文件名相同时可写完整相对路径。指定的文件找不到时不会换用近似文件。
+
+```json
+{"question":"请按字段整理我之前上传的合同里的甲方、乙方和合同金额。","conversation_id":"contract"}
+```
+
+服务端在本机按文件名和必要的文字样本筛选，样本只用于定位。存在多个匹配或唯一候选仍不确定时，请用户确认。候选超过 24 份时提示补充文件名或文件夹。以下是待确认响应的部分字段。
+
+```json
+{
+  "routing":"upload_form_clarify",
+  "action":"CLARIFY",
+  "sources":[],
+  "clarification":{
+    "kind":"documents","session_id":"form1","revision":1,
+    "question":"我找到了 2 份可能相关的合同。你想用哪一份填表？",
+    "private_read":true,"allow_all":false,"local_only":false,
+    "options":[
+      {"option_id":"1","position":1,"label":"展会/场地合同.txt","source":"展会/场地合同.txt"},
+      {"option_id":"2","position":2,"label":"年会/场地合同.txt","source":"年会/场地合同.txt"}
+    ]
+  }
+}
+```
+
+这种卡片的 `position` 从 1 开始，只表示当前卡片顺序。用最新卡片的 `option_id` 选择一份，也可在同一会话回复“第一个”或补充线索。最多确认两轮，仍不确定就结束，不默认选第一份，也不合并候选。旧选择返回 409 或流式 `phase=clarification` 错误。
+
+```json
+{"question":"第一个","conversation_id":"contract","feedback":{"session_id":"form1","revision":1,"option_id":"1"},"allow_remote_fields":false}
+```
+
+- `private_read=true` 的确认和后续提问均需逐轮判断 `allow_remote_fields`。首次提问的许可、普通上传的 `allow_remote_upload` 和工作台的 `allow_remote` 均不能代替本轮许可。`local_only=true` 时只在本机处理。配置云端模型且未授权时，仍可用本地规则整理可读字段，需要模型解读的问题会提示缺少授权。
+- 返回的字段按栏目分段。每条引文含 `document_id`、`version_id`、`source`、`quote`、`content`、`evidence_id` 和 `claim_index`。开头说明占第 0 段，第一组字段从第 1 段开始。可定位的 PDF 页码 `page` 从 0 开始。仅用于打开原件的空 `content` 不充当引文。
+- 只读到部分内容、部分字段无法核验或解读只能保留摘录时，检查同步响应的 `action=PARTIAL` 或流式 `done.action=PARTIAL`。客户端应保留已核实的内容及限制说明。没有可核实内容时返回 `INSUFFICIENT`。
+- 同一会话可以接着说“只看合同金额”“全部详细信息”或追问具体条款。服务端复核选定版本，原件更新或删除后提示重新指定。换文件或换话题后停止沿用原范围。整理请求超过 600 字时会提示缩短请求。
+
 ### `POST /rag/query/stream`
 
 响应类型：`text/event-stream`。
@@ -430,6 +482,7 @@ data: {"elapsed_ms":4821,"conversation_persisted":true}
 
 - `memory`：恢复服务端摘要、待压缩完整轮次、近期消息并与客户端尾部对账；
 - `routing`：意图识别、RAG gate 和 query rewrite；
+- `scope`、`uploads`、`reading` 分别报告范围确认、上传记录核对和原文解读或字段整理进度。
 - `retrieval`：dense/BM25/hybrid 检索；
 - `rerank`：可选精排，候选不足时为 `skipped`；
 - `context`：统一历史/文档/token 预算；
@@ -491,7 +544,7 @@ data: {}
 
 ### `GET /conversations/{id}`
 
-返回会话元数据和全部原始消息。assistant 消息可包含 `sources` 与 `routing`。
+返回会话元数据和全部原始消息。assistant 消息可包含 `sources` 与 `routing`。当前待确认的消息还可包含 `clarification`，刷新后应使用最新卡片。单份资料整理的问答保存在本机会话，后续普通问答不把这组原始消息作为模型上下文。
 
 不存在返回 404。
 
@@ -582,7 +635,7 @@ data: {}
 
 ### 回答与引用的对应关系
 
-启用主动澄清后，`ANSWER` 可以返回一到三段简短正文。每段由一个或多个原句支持。以下是一次请求和响应的部分字段，示例使用模拟文档。
+启用主动澄清后，`ANSWER` 可按问题复杂程度返回一到三段正文。每段由一个或多个原句支持。以下是一次请求和响应的部分字段，示例使用模拟文档。
 
 ```json
 {"question":"我记得上次讨论过接口改造，最终采用什么方案，谁验收？"}
@@ -601,7 +654,7 @@ data: {}
 
 `claim_index` 是按空行分段后从 0 开始的序号。多条来源可以指向同一段。同一规则适用于同步响应、流式 `sources` 和会话记录。客户端先拼接全部 token，再根据序号展示引用。明确索取原话、改写降级或旧记录可能没有序号，仍按列表显示所有依据。常规 RAG 响应无需提供该字段。
 
-模型选中的原句须为送入本次判断的连续文本。编号越界、跨组或引用不实会停止回答。原文可信但改写有风险时，仅呈现已核验的引文。正文包含原文未提及的数字或颠倒否定关系时可能触发此回退。字面规则无法覆盖所有语义变化。
+模型选中的原句须为送入本次判断的连续文本。编号越界、跨组或引用不实会停止回答。明确索取原话时保留原句。原句可信但转述重复照抄、引入新数字或颠倒否定关系时，可仅用问题和已核实的引文再组织一次回答。仍未通过核验时标明原文摘录或说明依据不足。字面规则无法覆盖所有语义变化。
 
 ## 评估记录
 
@@ -704,10 +757,10 @@ Host: 127.0.0.1:8001
 ```
 
 ```json
-{"version_id":"v1","scope":"selection","status":"answered","items":[{"answer":"评审否决了同步重试。","quote":"评审否决了同步重试。","offset":13}]}
+{"version_id":"v1","scope":"selection","status":"answered","items":[{"answer":"评审没有通过同步重试方案。","quote":"评审否决了同步重试方案。","offset":13}]}
 ```
 
-`scope` 的可选值为 `selection`、`document` 和 `excerpts`。找不到可核对的依据时返回 `insufficient` 和空列表。拒绝远程发送返回 403，选区或版本失效返回 409，模型异常返回 503。
+`scope` 的可选值为 `selection`、`document` 和 `excerpts`，分别表示选区、全文和取样片段。`items[].answer` 是面向问题的正文，`quote` 保留可定位的原句，`offset` 是引文在规范化原文中从 0 开始的字符位置。普通解读按需给出一至三段，明确要求展开时最多五段。退回原文摘录的条目带 `excerpt=true`。找不到可核对的依据时返回 `insufficient` 和空列表。拒绝远程发送返回 403，选区或版本失效返回 409，模型异常返回 503。
 
 ## 生成会前、交接和周报草稿
 

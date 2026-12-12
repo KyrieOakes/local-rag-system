@@ -335,6 +335,12 @@ def _raw_message_id(raw) -> int | None:
     return value if isinstance(value, int) else None
 
 
+def _is_turn(user: Message, assistant: Message) -> bool:
+    return user.role == "user" and assistant.role == "assistant" and (
+        user.turn_id is None or assistant.turn_id is None or user.turn_id == assistant.turn_id
+    )
+
+
 def _group_complete_turns(
     raw_messages: list,
     *,
@@ -348,12 +354,7 @@ def _group_complete_turns(
             break
         user = _as_message(raw_messages[index])
         assistant = _as_message(raw_messages[index + 1])
-        ids_match = (
-            user.turn_id is None
-            or assistant.turn_id is None
-            or user.turn_id == assistant.turn_id
-        )
-        if user.role != "user" or assistant.role != "assistant" or not ids_match:
+        if not _is_turn(user, assistant):
             if stop_at_incomplete:
                 break
             index += 1
@@ -413,12 +414,43 @@ def _merge_histories(persisted: list[Message], client: list[Message]) -> list[Me
     return persisted + client[best_client_end:]
 
 
+def _legacy_upload_reply(content: str) -> bool:
+    """Recognize app-generated replies in old clients' role/content-only histories."""
+    text = content.replace("\r\n", "\n")
+    intro, _, body = text.partition("\n\n")
+    if "\n" in body and re.match(
+        r"这是《.+》里能核对到的.{1,64}。|《.+》里有 [1-9]\d* 类信息可以核对。"
+        r"|我根据《.+》(?:按填表需要|按栏目)整理了下面的信息。",
+        intro,
+    ):
+        return True
+    if re.match(
+        r"找到了《.+》。可以接着告诉我想提取哪些信息。$|你这次上传的是《.+》。\n"
+        r"|《.+》\n(?:尚未授权云端解读，这次只在本地读取。|模型暂时不可用。"
+        r"|这次没能生成可核实的摘要。)先给你看一段原文。\n「",
+        text,
+    ):
+        return True
+    return "这次只在本地查阅，下面是能核对的原文摘录。" in intro and body.startswith("〔")
+
+
+def _client_messages(history: list | None) -> list[Message]:
+    # The store and current UI filter by routing. This fallback only covers
+    # recognizable, complete upload pairs replayed without that metadata.
+    messages = [_as_message(message) for message in (history or [])]
+    excluded = set()
+    for index, (user, assistant) in enumerate(zip(messages, messages[1:])):
+        if _is_turn(user, assistant) and _legacy_upload_reply(assistant.content):
+            excluded.update((index, index + 1))
+    return [message for i, message in enumerate(messages) if i not in excluded]
+
+
 def resolve_conversation_memory(
     conversation_id: str | None,
     client_history: list | None,
 ) -> ConversationMemory:
     """Restore server memory and reconcile any not-yet-persisted client tail."""
-    client_messages = [_as_message(message) for message in (client_history or [])]
+    client_messages = _client_messages(client_history)
     if not conversation_id:
         return ConversationMemory(summary="", messages=client_messages, source="client")
 

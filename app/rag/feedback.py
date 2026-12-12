@@ -64,7 +64,7 @@ def interpret(task: RecoveryTask, text: str, feedback: Feedback | None):
 
 def resume(cid, question, feedback):
     task = get_conversation_store().pending_task(cid) if enabled() else None
-    if not task or task.document_selection:
+    if not task or task.document_selection or task.document_plan:
         if feedback:
             raise StaleChoice()
         return None

@@ -89,10 +89,21 @@ _IMPLICIT = re.compile(
     r"对比|比较|总结下来|不足|风险|待办|下一步|意义|价值|结论|新增|增加|修复|验证|测试|效果|性能|有哪些|关键|值得|体现|带来|干了)"
 )
 _RESTATE = re.compile(r"(?:说人话|简单点|更简单点|讲得?直白点|再具体点|展开(?:说说|讲讲)?|详细(?:点|说说|讲讲)|一句话(?:总结|概括)|再简短点)(?:吧|呢|啊|一下)?$")
+# A standalone change of depth can follow both a batch answer and a form.
+# Consume each suffix once so repeated 讲/讲讲 cannot cause exponential retries.
+_AGAIN = re.compile(
+    r"^(?:再|请|那|能不能|能|接着|帮我|你|说|讲|还是)*"
+    r"(?:继续|详细|具体|展开|说清楚|说人话|多说|再细|补充|[说讲]得(?:详细|具体)|简短|太简?短了|不够详细|简洁|一句话)"
+    r"(?:展开|讲解|讲|说明|说|点|一点|一些|些|一下|呢|吧|好吗|啊|儿|看|介绍|的|吗)*+$"
+)
 _BRIEF = re.compile(r"(?:一句话|一句讲|一句概括|一句总结|一句说|再简短点|再短一点|简单一句)")
 _PICK = re.compile(r"最值得(?:拿出来|给.{1,5})?(?:讲|说|提|展示|介绍|分享)|最有代表性|挑(?:出|选)?一[件个项]|先讲哪|只讲一个")
 _WHOLE = re.compile(r"这批|所有|全部|整批|全都|整个批次|全部文件")
-_LOCAL_ONLY = re.compile(r"别发.{0,4}云|不要.{0,4}云|只在本地|仅本地|不传.{0,3}云|不要外发|不发.{0,4}云")
+_LOCAL_ONLY = re.compile(
+    r"(?:(?:别发|不要|禁止|不能|不允许|不发).{0,6}|不传.{0,3}|不走|不调用|不上)云(?:端|上)?(?:模型)?|"
+    r"(?:只在|只用|仅在|仅用|仅|请用|用|使用)本(?:地|机)(?:模型|服务)?(?:处理|整理)?|"
+    r"(?:不要|禁止|不能|不允许|别)外发|本地处理|本机处理"
+)
 _FILE = re.compile(r"\.(?:md|markdown|pdf|docx|txt)(?![a-z0-9])")
 _NEW_TOPIC = re.compile(r"换个(?:话题|问题)|另外问|不看(?:这些|文档)|忽略(?:上传|这些|文档)|(?:全库|整个知识库|全知识库)(?:里|中|查|搜)|总结(?:一下)?(?:我们|刚才)?的?(?:聊天|对话)")
 
@@ -105,6 +116,7 @@ _CLARIFY = """你在判断一句简短的追问是否接着讨论用户刚查看
 summary 概述整体内容，question 问具体方面，count 只核实数量，list 要清单。positions 只能是提供的整数编号，留空表示默认范围。"""
 _BYPASS = re.compile(
     r"^(?:你好|谢谢|好的|行|没事|知道了|没问题|不用了|再见|hi|hello|ok|收到|好|嗯|早上好|晚上好)[啊呀啦嘛]*$|"
+    r"^那(?:么)?(?:请问)?(?:什么是(?!这|那|文中|原文)|\d+(?:\.\d+)?[+＋*/×÷减加乘除-]\d)|"
     r"天气|换(?:个|一个)?话题|刚才(?:我|你)(?:说|问)|我们的?对话|(?:如何|怎么|怎样|可以|能否|支持).{0,6}(?:上传|导入)(?:文件|资料|文档)?[吗呢啊]?$"
 )
 _ADDRESS = re.compile(r"这|那|它|这次|上面|刚才|刚刚|刚传|文章|资料|文档|文件|原文|前面|前边|刚说|这波|这回|我.{0,5}(?:干|做|忙)")
@@ -119,7 +131,7 @@ _GENERIC = set("怎么 么样 什么 么来 哪些 哪个 么时 为什么 么�
                "标题 今天 工作 信息 是不 了什 了哪 会怎 为什 上面".split())
 _TOPIC_CUE = re.compile(r"那[个篇次份]|这[个篇次份批]|的那|这次|来着|当时|最后|为啥|怎么|为什么|多少|哪|咋|还是|到底|吗|呢")
 _NARROW = re.compile(r"实验|对照|指标|怎么|如何|为什么|为啥|多少|几次|还是|能否|是否|哪篇|哪份|原因|多长|具体.{0,3}做法")
-_REFERENTIAL = re.compile(r"^(?:所以|那么?|为啥|为什么|凭什么|然后|结果呢|要是|意味着|这个(?:呢|能|是|怎么)|啥意思|也就是说|怎么|能不能|是不是|选了)")
+_REFERENTIAL = re.compile(r"^(?:所以|为啥|为什么|凭什么|然后|结果呢|要是|意味着|这个(?:呢|能|是|怎么)|啥意思|也就是说|怎么|能不能|是不是|选了|负责人|谁负责|截止|预算|费用|时间|日期)")
 _OVERVIEW = re.compile(r"总体|总结|主要|重点|整体|总的来说|(?:做|改|忙活|干|提升|解决|优化|改进|收获)了?(?:点|些)?(?:什么|啥|哪些)|解决的(?:啥|什么)|做的(?:啥|什么)|哪些(?:改进|提升|优化|变化|成果|亮点)|亮点|共同点|区别|差异|异同|概括|讲给|面试|白话|有啥用|好在哪")
 
 
@@ -189,7 +201,7 @@ def _pivot_question(text, previous, refs):
     if re.search(r"怎么|为什么|为啥|能否|证明|不是|什么|这些|整体|只有|几个|几份|最后|选|这个|那个|继续", subject):
         return ""
     evidence = "".join(s.get("quote") or "" for s in refs)
-    if not evidence:
+    if not evidence or (text.startswith("那") and match.start(1) == 1 and subject not in evidence):
         return ""
     if _SAME_NAME.search(evidence) and (_SAME_NAME.search(previous) or _PIVOT.fullmatch(previous)):
         return f"只问{subject}遇到重名（同名）的情况，怎么处理？"
@@ -236,7 +248,7 @@ def _semantic(question, batch, positions, allow_remote, prior, *, anchored=False
     candidates = list(positions or index)[:MAX_READ]
     text = _compact(question)
     hits = _by_clue(text, [index[i] for i in candidates], prior)
-    if hits or (len(positions) == 1 and _REFERENTIAL.match(text)):
+    if hits or (len(positions) == 1 and _REFERENTIAL.match(followup_body(text))):
         return Request("question", question, batch, hits or positions, allow_remote)
     if not allow_remote and not reading.on_device():
         return Request("question", question, batch, positions) if anchored or _LOCAL_ONLY.search(text) else None
@@ -269,15 +281,30 @@ def _compact(text):
     return re.sub(r"[\s，,。！？!?；;：:「」“”《》]", "", text).casefold()
 
 
+def followup_body(text):
+    """A leading 那 alone does not refer to a document. Keep 那份、那个 and similar references."""
+    return re.sub(r"^那(?![份篇段个项批些张次本里])么?", "", text)
+
+
 def _focused(text):
     return bool(_FOCUS.search(text) and (_SCOPE.match(text) or _IMPLICIT.match(text)))
 
 
-def _anchor(cid):
+def _anchor(cid, *, restating=False):
     """Recover a pre-fix detour only across consecutive scoped follow-ups."""
     turns = get_conversation_store().recent_exchanges(cid)
-    for question, routing, refs in turns:
+    for i, (question, routing, refs) in enumerate(turns):
         if routing in _ROUTES:
+            # A second change in length should use the question, not “详细点”.
+            # Never cross a topic switch, batch change or version replacement.
+            if restating and routing in {"upload_question", "upload_summary"}:
+                def scope(rows):
+                    return {(r.get("upload_batch_id"), r.get("document_id"), r.get("version_id")) for r in rows}
+                for earlier, route, sources in turns[i+1:]:
+                    if (not _AGAIN.fullmatch(_compact(question)) or route != routing
+                            or not refs or scope(sources) != scope(refs)):
+                        break
+                    question = earlier
             return question, routing, refs
         # Older builds routed e.g. “就这几个呢” into generic retrieval.
         # Its sources, assistant prose and the caller's history never select files.
@@ -305,7 +332,8 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
     confirm = bool(_CONFIRM.fullmatch(text))
     count = bool(_COUNT.fullmatch(text))
     more = bool(_MORE.fullmatch(text))
-    restate = bool(_RESTATE.fullmatch(short))
+    depth_change = not more and bool(_AGAIN.fullmatch(_LOCAL_ONLY.sub("", text)))
+    restate = depth_change or bool(_RESTATE.fullmatch(short))
     style = "pick" if _PICK.search(text) else "brief" if _BRIEF.search(text) else ""
     summary = bool(_SUMMARY.search(text))
     listing = bool(_LIST.search(text))
@@ -339,7 +367,7 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
     after = 0
     if not explicit and not batch_id:
         try:
-            anchor = _anchor(cid)
+            anchor = _anchor(cid, restating=depth_change)
         except Exception:
             logger.exception("Cannot read previous upload context")
             return Request("missing", question)
@@ -362,14 +390,21 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
             positions = tuple(sorted(prior_positions))
     if scope and not selected and not named and "最后一份" not in text:
         positions = scope
+    if ((style == "brief" or depth_change) and not (selected or named or _WHOLE.search(text))
+            and last_task == "upload_question" and _PICK.search(_compact(prior_question))):
+        cited = {s["upload_position"] for s in prior if s.get("quote") and s.get("upload_position")}
+        if len(cited) == 1:
+            positions = tuple(cited)
+    if depth_change and last_task in {"upload_question", "upload_summary"}:
+        # Only this turn can grant remote access. Keep local-only questions local.
+        allow_remote = allow_remote and not _LOCAL_ONLY.search(_compact(prior_question))
+        brief = bool(re.search(r"简短|简洁|一句话", text) and "太简短" not in text)
+        suffix = " 请简短回答。" if brief else " 请详细展开。"
+        original = prior_question if last_task == "upload_question" else ""
+        prompt = original + suffix if len(original) + len(suffix) <= 600 else original
+        return Request(last_task.removeprefix("upload_"), prompt.strip(), batch_id, positions, allow_remote,
+                       style="brief" if brief else "", scope=scope)
     if style and not _NEGATIVE.search(text):
-        # A request to shorten a recommendation is about the one cited
-        # example. Keep other receipt positions out of this new model call.
-        if (style == "brief" and not (selected or named or _WHOLE.search(text))
-                and last_task == "upload_question" and _PICK.search(_compact(prior_question))):
-            cited = {s["upload_position"] for s in prior if s.get("quote") and s.get("upload_position")}
-            if len(cited) == 1:
-                positions = tuple(cited)
         return Request("question", question, batch_id, positions, allow_remote, style=style, scope=scope)
     if not (confirm or count or more or restate or named or selected or _NEGATIVE.search(text)):
         if last_task == "upload_question":

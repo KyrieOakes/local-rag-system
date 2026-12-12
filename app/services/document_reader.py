@@ -50,7 +50,7 @@ def readable_pdf(text: str) -> str:
     return text.translate(_PDF_RADICALS)
 
 
-def _extract(data: bytes, suffix: str) -> bytes:
+def _extract(data: bytes, suffix: str, *, keep_empty_pages: bool = False) -> bytes:
     try:
         if suffix == ".docx":
             import docx2txt
@@ -62,11 +62,13 @@ def _extract(data: bytes, suffix: str) -> bytes:
             from pypdf import PdfReader
             pages = PdfReader(BytesIO(data)).pages
             parts = []
+            readable = False
             for i, page in enumerate(pages, 1):
                 body = readable_pdf((page.extract_text() or "").strip())
-                if body:
+                readable |= bool(body)
+                if body or keep_empty_pages:
                     parts.append(f"第 {i} 页\n\n{body}")
-            text = "\n\n".join(parts)
+            text = "\n\n".join(parts) if readable else ""
     except DocumentReadError:
         raise
     except Exception as exc:
@@ -77,7 +79,8 @@ def _extract(data: bytes, suffix: str) -> bytes:
 
 
 def read_document(document_id: str, *, as_text: bool = False,
-                  expected_version: str | None = None) -> tuple[bytes, str, str, str]:
+                  expected_version: str | None = None,
+                  keep_empty_pages: bool = False) -> tuple[bytes, str, str, str]:
     collection = settings.qdrant_collection
     store = ChecksumStore()
     record = store.get_by_document_id(document_id, collection)
@@ -102,7 +105,7 @@ def read_document(document_id: str, *, as_text: bool = False,
         raise DocumentReadError(409, "原文件已修改，请重新索引后查看。")
     media_type = TYPES[suffix]
     if as_text and suffix in {".pdf", ".docx"}:
-        data = _extract(data, suffix)
+        data = _extract(data, suffix, keep_empty_pages=keep_empty_pages)
         media_type, name = "text/plain", name + ".txt"
     current = store.get_by_document_id(document_id, collection)
     if not current or current.get("version_id") != record["version_id"]:

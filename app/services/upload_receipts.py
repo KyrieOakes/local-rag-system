@@ -5,7 +5,7 @@ import json
 from uuid import uuid4
 
 from app.core.config import settings
-from app.rag.ingestion.checksum_store import ChecksumStore, _get_conn
+from app.rag.ingestion.checksum_store import ChecksumStore, _get_conn, record_upload_order
 
 KEEP_BATCHES = 32
 
@@ -32,10 +32,11 @@ def _write(conn, collection, batch, part, total, results):
             return
         if start < part + len(results) and part < start + existing["result_count"]:
             raise ValueError("overlapping receipt pages")
-    conn.execute("""
+    inserted = conn.execute("""
         INSERT INTO upload_receipts (collection_name, batch_id, part, submitted, result_count, refs)
         VALUES (?, ?, ?, ?, ?, ?)
     """, (collection, batch, part, total, len(results), json.dumps(refs)))
+    record_upload_order(conn, collection, batch, inserted.lastrowid, part, refs)
     conn.execute("""
         DELETE FROM upload_receipts WHERE collection_name = ? AND batch_id NOT IN (
             SELECT batch_id FROM upload_receipts WHERE collection_name = ?
@@ -52,6 +53,37 @@ def record_upload(results, *, batch_id=None, offset=0, total=None):
     with _get_conn() as conn:
         _write(conn, collection, batch, offset, total or len(results), results)
     return batch
+
+
+def upload_order(collection: str, active_versions: dict[str, str]) -> list[str]:
+    """Rank live batches independently of the 32 receipts kept for chat."""
+    if not active_versions:
+        return []
+    ranks = {}
+    observed = ""
+    with _get_conn() as conn:
+        rows = conn.execute("""
+            SELECT d.document_id, d.version_id, u.seq, u.position, u.observed_at,
+                   CASE WHEN u.seq IS NULL AND d.last_ingested_at=strftime('%Y-%m-%dT%H:%M:%S',d.last_ingested_at)
+                        THEN d.last_ingested_at END AS fallback
+            FROM document_registry d LEFT JOIN document_upload_order u
+              ON d.collection_name=u.collection_name AND d.document_id=u.document_id AND d.version_id=u.version_id
+            WHERE d.collection_name=? AND d.origin='upload' AND d.version_id<>''
+            ORDER BY u.seq
+        """, (collection,))
+        for row in rows:
+            key = row["document_id"]
+            if active_versions.get(key) != row["version_id"]:
+                continue
+            if row["seq"] is None:
+                # Only a strictly later ingestion can overtake a known batch.
+                # Same-second unknowns retain stable registry order after it.
+                ranks[key] = (row["fallback"] or "", 0, 0)
+                continue
+            # The sequence stays authoritative even if the clock moves back.
+            observed = max(observed, row["observed_at"])
+            ranks[key] = (observed, row["seq"], -row["position"])
+    return sorted(active_versions, key=lambda key: ranks.get(key, ("", 0, 0)), reverse=True)
 
 
 def _find_or_seed(conn, collection):

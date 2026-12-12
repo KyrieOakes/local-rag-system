@@ -75,6 +75,8 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
             answer = "\n\n".join(decision.statements)
         else:
             answer = "\n\n".join(f"「{c.quote}」" for c in decision.citations)
+            if decision.rewrite_failed:
+                answer = "没能核实完整的转述，以下是相关原文摘录。\n\n" + answer
         return Outcome(task, result, answer, decision.citations, actions + ["ANSWER"])
     task.status = "INSUFFICIENT"
     if decision.reason == "conflict" and decision.statements:

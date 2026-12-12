@@ -10,10 +10,12 @@ const DocumentPreview = lazy(() => import("./DocumentPreview"));
 export default function UploadLinks({ message, busy, onSummary }) {
   const [preview, setPreview] = useState(null);
   const { remote } = useContext(ReadingContext);
-  const docs = uploadFiles(message.sources);
+  const form = message.routing?.startsWith("upload_form");
+  const docs = form ? message.sources.filter(ref => ref.document_id && ref.version_id && !ref.quote).slice(0, 1)
+    : uploadFiles(message.sources);
   if (!docs.length) return null;
   const list = message.routing === "uploads";
-  const canRead = onSummary && (list || docs.length > 1);
+  const canRead = !form && onSummary && (list || docs.length > 1);
   const multi = docs.length > 1;
   const subset = message.sources.find(source => source.upload_scope)?.upload_scope;
   const selection = subset ? docs.map(doc => doc.upload_position) : undefined;

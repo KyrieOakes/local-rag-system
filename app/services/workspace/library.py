@@ -94,7 +94,8 @@ def _preview_stamp(record: dict) -> tuple:
     return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns, info.st_size
 
 
-def _extract(rows: list[dict]):
+def local_previews(rows: list[dict]):
+    """Bounded, version-keyed local text samples. Never sent to an LLM by this step."""
     left = PREVIEW_BYTES
     content = {}
     errors = {}
@@ -216,7 +217,7 @@ def project_question(name, body):
 
 def catalogue(*, include_samples=False) -> dict:
     rows = registry()
-    sketches, errors = _extract(rows)
+    sketches, errors = local_previews(rows)
     validate({r["document_id"]: r["version_id"] for r in rows})
     folders = {}
     for row in rows:

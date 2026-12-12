@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
 import { clarificationPrompt } from "../presentation";
 import { readingPages, statementGroups } from "../clarification";
-import { uploadParagraphs, uploadSubject, visibleUploadText } from "../uploadChat";
+import { fieldSections, uploadParagraphs, uploadSubject, visibleUploadText } from "../uploadChat";
 import UploadLinks from "./UploadLinks";
 import ClarificationCard from "./ClarificationCard";
 import CopyButton from "./CopyButton";
@@ -27,6 +27,9 @@ function Progress({ message, active }) {
   const label = {
     rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复", uploads: "已查阅上传记录",
     upload_count: "已核对上传数量", upload_clarify: "已询问范围", upload_end: "已停止查找", upload_summary: "已阅读上传文档", upload_question: "已查阅上传文档",
+    upload_form_fields: "已逐项核对原文", upload_form_partial: "已整理可核对的部分",
+    upload_form_answer: "已查阅选定原件", upload_form_clarify: "已询问文件范围",
+    upload_form_locate: "已找到原件", upload_form_empty: "需要核对原件", upload_form_end: "已结束查找",
   };
   const checked = steps.some(step => step.metadata?.intent === "project_lookup");
   const { completed_files: done, total_files: total } = current?.metadata || {};
@@ -73,13 +76,37 @@ function ProjectActions({ sources, content }) {
   </div>;
 }
 
+function FieldAnswer({ data, onRead }) {
+  return <div className="field-answer">
+    <p className="prose">{data.intro}</p>
+    {data.sections.map(({ heading, rows, page, text }) =>
+      <section key={page} aria-label={heading}>
+        <div className="field-title">
+          <h3>{heading}</h3>
+          <button type="button" className="statement-source" aria-haspopup="dialog"
+            aria-label={"核对" + heading + "原文"} onClick={() => onRead(page)}>
+            <Icon name="book" size={13}/>原文
+          </button>
+          <CopyButton text={text} label={"复制" + heading}/>
+        </div>
+        {rows.map(({ field, value }, index) => field
+          ? <div key={index} className="field-row">
+              <span>{field}</span><span>{value}</span>
+              <CopyButton text={value} label={"只复制" + field}/>
+            </div>
+          : <p key={index}>{value}</p>)}
+      </section>)}
+  </div>;
+}
+
 function Answer({ message, active, latest, busy, onSelect, onSummary }) {
   const { content, streaming, sources, clarification } = message;
   const uploads = message.routing?.startsWith("upload");
   const [page, setPage] = useState(null);
   const statements = uploads ? null : statementGroups(content, sources);
   const pages = readingPages(sources, statements);
-  const digest = uploads && uploadParagraphs(message, pages);
+  const fields = uploads && fieldSections(message, pages);
+  const digest = uploads && !fields && uploadParagraphs(message, pages);
   const multiple = statements?.length > 1;
   return (
     <article className="answer">
@@ -87,7 +114,7 @@ function Answer({ message, active, latest, busy, onSelect, onSummary }) {
         <strong>Local RAG</strong>
         <Progress message={message} active={active}/>
       </header>
-      {digest ? <div className="prose upload-digest">
+      {fields ? <FieldAnswer data={fields} onRead={setPage}/> : digest ? <div className="prose upload-digest">
         {digest.map(({ text, page, position, source }, index) =>
           <p key={index} className={position ? "upload-finding" : text === "验证与取舍" ? "digest-section" : "verbatim"}>
             {position && message.routing === "upload_summary"
@@ -135,7 +162,16 @@ export default function Thread({ messages, pending, onSelect, busy, onSummary })
     const el = pane.current;
     if (messages.length > count.current) follow.current = true;
     count.current = messages.length;
-    if (follow.current) el.scrollTop = el.scrollHeight;
+    if (!follow.current) return;
+    // The field view replaces a short stream with a tall set of rows. Keep
+    // the answer heading visible unless the reader already scrolled away.
+    const answer = el.querySelector(".answer:last-child .field-answer")?.closest(".answer");
+    if (answer && answer.offsetHeight > el.clientHeight - 30) {
+      el.scrollTop += answer.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
+      follow.current = false;
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [messages]);
   useLayoutEffect(() => {
     const el = pane.current;

@@ -9,6 +9,7 @@ from functools import partial
 from app.services.upload_intent import (
     MAX_READ, broad_question, focus_terms, reading_question, relevant_subject,
 )
+from app.rag.answer_guard import requests_quote
 from app.rag.clarification_store import StaleChoice
 from app.services.document_recall import route as route
 from app.schemas.rag import SourceChunk
@@ -117,7 +118,7 @@ def _read(request, batch, doc, *, concise=False):
     try:
         output = reading.assist(
             doc["document_id"], doc["version_id"], intent=request.task,
-            question=reading_question(request) if request.task == "question" else "",
+            question=reading_question(request),
             allow_remote=request.allow_remote, include_context=True, concise=concise,
             broad=broad_question(request.question), focus_terms=focus_terms(request.question),
         )
@@ -137,10 +138,18 @@ def _read(request, batch, doc, *, concise=False):
         return Note(doc, *_excerpt(batch, doc, "这次没能生成可核实的摘要。"))
     if concise:
         items = items[:1]
-    sources = [_ref(batch, doc, item["quote"], item.get("context")) for item in items]
-    lines = [item["answer"] for item in items]
-    answer = lines[0] if len(lines) == 1 else "\n".join("• " + s for s in lines)
-    return Note(doc, answer, sources, verified=True, sampled=output["scope"] == "excerpts")
+    sources, paragraphs = [], []
+    index = 0
+    for item in items:
+        ref = _ref(batch, doc, item["quote"], item.get("context"))
+        ref.page = item.get("page")
+        ref.claim_index = index
+        sources.append(ref)
+        paragraphs.append(item["answer"])
+        # A literal quotation can itself contain a blank line.
+        index += 1 + item["answer"].count("\n\n")
+    return Note(doc, "\n\n".join(paragraphs), sources, verified=any(not item.get("excerpt") for item in items),
+                sampled=output["scope"] == "excerpts")
 
 
 def _select(request, docs):
@@ -241,14 +250,15 @@ def _group(request, data, selected, progress, cancelled):
         return Reply("已停止解读。", [])
     if not _unchanged(data):
         return _changed()
-    if request.scope and request.task == "summary":
+    verbatim = request.task == "question" and requests_quote(request.question)
+    if verbatim or (request.scope and request.task == "summary"):
         # A per-document overview keeps receipt order. Don't have a second
-        # model reorder the items into a cross-file recommendation.
+        # model reorder these items or send raw quotes into a cross-file pass.
         lead = ""
     else:
         lead, notes = synthesize(request, _prefer_direct(request, batch, notes))
     verified = sum(n.verified for n in notes)
-    if request.style and verified and not (more or request.after or _notice(data)):
+    if request.style and verified and not (verbatim or more or request.after or _notice(data)):
         return _short_reply(request, batch, lead, notes)
     intro = []
     if request.after or more:
@@ -285,7 +295,7 @@ def _group(request, data, selected, progress, cancelled):
         else:
             for ref in note.refs:
                 if ref.evidence_id:
-                    ref.claim_index = len(paragraphs)
+                    ref.claim_index = sum(1 + part.count("\n\n") for part in paragraphs)
             body = note.body
             if local_preview:
                 body = f"「{note.refs[0].quote}」" if note.refs[0].quote else "未提取到合适的段落，可以打开原文查看。"

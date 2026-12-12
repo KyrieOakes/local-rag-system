@@ -1,6 +1,17 @@
 .sheet.managed, .sheet.import-sheet { width: min(602px, calc(100vw - 30px)); }
 .sheet.managed .search { min-width: 0; }
-.sheet.managed .sheet-scroll { max-height: 53dvh; }
+.sheet.managed > section > .sheet-scroll { max-height: 53dvh; margin-top: 8px; }
+.library-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 12px;
+}
+.library-controls .segments { margin: 0; }
+.library-controls .segments button { padding: 7px 12px; font-size: 13px; color: var(--label); }
+.library-controls .segments button[aria-pressed="true"] { color: var(--ink); font-weight: 560; }
 .sheet .flat-action, .doc-folder button, .selection-bar button {
   padding: 7px 3px;
   color: var(--blue);
@@ -49,6 +60,7 @@
   border-color: var(--primary);
 }
 .managed input[type=checkbox]:disabled { opacity: .35; cursor: not-allowed; }
+.managed input[type=checkbox]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .remove-confirm p { font-size: 14px; line-height: 1.7; }
 .remove-confirm .sheet-scroll { margin: 16px 0 0; max-height: 35dvh; padding: 7px 13px; border-radius: 14px; background: var(--soft); }
 .remove-confirm li { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 7px 0; overflow-wrap: anywhere; }
@@ -97,6 +109,8 @@
 @media (max-width: 540px) {
   .sheet.managed > section, .sheet.import-sheet > section { padding: 18px; }
   .sheet.managed .sheet-toolbar { gap: 4px; }
+  .library-controls .segments button { padding-inline: 9px; }
+  .sheet.managed .file-open { gap: 8px; }
   .sheet.import-sheet footer { gap: 8px; margin-top: 15px; }
   .sheet.import-sheet .drop-area { padding: 23px 9px; }
   .sheet.import-sheet .compact strong { display: none; }
