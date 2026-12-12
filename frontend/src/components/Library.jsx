@@ -90,7 +90,7 @@ function uploadStatus(result) {
   return result.status === "up_to_date" ? "已是最新" : `已索引 ${result.chunks} 个片段`;
 }
 
-export function Upload({ onClose, onUpdate }) {
+export function Upload({ onClose, onUpdate, onWorkspace }) {
   const [files, setFiles] = useState([]);
   const [ignored, setIgnored] = useState([]);
   const [dragging, setDragging] = useState(false);
@@ -200,6 +200,7 @@ export function Upload({ onClose, onUpdate }) {
       <footer>
         <span role="status">{progress ? `已处理 ${progress.completed}/${files.length}`
           : complete ? "已更新知识库" : files.length ? `已选择 ${files.length} 个文件` : ""}</span>
+        {complete && <button className="secondary" onClick={onWorkspace}>去工作台</button>}
         <button className="primary" disabled={busy || !files.length} onClick={complete ? onClose : upload}>
           {complete ? "完成" : progress ? "正在索引…" : "上传并索引"}
         </button>

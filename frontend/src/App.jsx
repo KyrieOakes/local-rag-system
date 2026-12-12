@@ -6,19 +6,23 @@ import { IconButton } from "./components/Dialog";
 import Sidebar, { HistorySearch } from "./components/Sidebar";
 import { Library, Upload } from "./components/Library";
 import Settings from "./components/Settings";
-import { Composer, Suggestions } from "./components/Composer";
+import { Composer } from "./components/Composer";
 import Thread from "./components/Thread";
 import Icon from "./components/Icon";
+import Discovery from "./workspace/Discovery";
+import useCatalogue from "./workspace/useCatalogue";
 import "./App.css";
 
 const EvaluationPage = lazy(() => import("./evaluation/EvaluationPage"));
-const onEvaluation = () => window.location.hash === "#/evaluation";
+const WorkspacePage = lazy(() => import("./workspace/WorkspacePage"));
+const route = () => window.location.hash;
+
 function subscribePage(listener) {
   window.addEventListener("hashchange", listener);
   return () => window.removeEventListener("hashchange", listener);
 }
 
-const projects = import.meta.env.VITE_MEMORY_PROJECTS === "true";
+
 
 function useMedia(query) {
   const media = useMemo(() => {
@@ -51,10 +55,13 @@ function Drawer({ children, onClose }) {
 
 export default function App() {
   const chat = useChat();
-  const evaluation = useSyncExternalStore(subscribePage, onEvaluation);
+  const hash = useSyncExternalStore(subscribePage, route);
+  const evaluation = hash === "#/evaluation";
+  const workbench = hash === "#/workspace" || hash.startsWith("#/workspace/");
+  const inChat = !evaluation && !workbench;
   useEffect(() => {
-    document.title = evaluation ? "评估 · Local RAG" : "个人知识库 · Local RAG";
-  }, [evaluation]);
+    document.title = evaluation ? "评估 · Local RAG" : workbench ? "工作台 · Local RAG" : "个人知识库 · Local RAG";
+  }, [evaluation, workbench]);
   const inputRef = useRef(null);
   const [input, setInput] = useState("");
   const [force, setForce] = useState(false);
@@ -69,6 +76,8 @@ export default function App() {
   const dark = theme === "dark" || (theme === "auto" && darkSystem);
   const home = chat.messages.length === 0 && !chat.loading;
   const docRequest = useRef(0);
+  const catalogue = useCatalogue(documents, (home && inChat) || workbench);
+
 
   async function refreshDocuments() {
     const revision = ++docRequest.current;
@@ -114,9 +123,9 @@ export default function App() {
 
   function close() { setPanel(""); }
   function open(name) {
-    if (name === "evaluation") {
+    if (name === "evaluation" || name === "workspace") {
       close();
-      window.location.hash = "/evaluation";
+      window.location.hash = "/" + name;
       return;
     }
     if (name === "library") refreshDocuments();
@@ -125,7 +134,17 @@ export default function App() {
 
   function returnToChat() {
     close();
-    if (evaluation) window.location.hash = "/";
+    if (!inChat) window.location.hash = "/";
+  }
+
+  function prefill(text) {
+    returnToChat();
+    setInput(prev => prev.trim() && prev !== text ? prev.trimEnd() + "\n" + text : text);
+    requestAnimationFrame(() => {
+      const el = inputRef.current;
+      el?.focus();
+      el?.setSelectionRange(el.value.length, el.value.length);
+    });
   }
 
   function newChat() {
@@ -138,7 +157,7 @@ export default function App() {
 
   function navigate(id) {
     returnToChat();
-    if (evaluation && chat.conversationId === id) return;
+    if (!inChat && chat.conversationId === id) return;
     setInput("");
     chat.select(id);
   }
@@ -165,7 +184,7 @@ export default function App() {
   });
 
   const label = modelLabel(model) || (status === "checking" ? "连接中…" : "未连接");
-  const sidebar = <Sidebar chat={chat} evaluation={evaluation} mobile={mobile} open={open} onClose={close}
+  const sidebar = <Sidebar chat={chat} evaluation={evaluation} workbench={workbench} mobile={mobile} open={open} onClose={close}
     count={documents.pending || documents.failed ? null : documents.items.length}
     model={label} status={status} onNew={newChat} onSelect={navigate} />;
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
@@ -195,7 +214,14 @@ export default function App() {
           <EvaluationPage sideButton={sideButton} themeButton={themeButton} onBack={returnToChat} />
         </Suspense>
       </main>}
-      <main hidden={evaluation} className={home ? "home" : "chat"}>
+      {workbench && <main className="workbench">
+        <Suspense fallback={<div className="loading" role="status">正在打开工作台…</div>}>
+          <WorkspacePage catalogue={catalogue} groupId={hash.split("/")[2]} onRefresh={refreshDocuments}
+            onUpload={() => open("upload")} onAsk={prefill} onBack={returnToChat}
+            sideButton={sideButton} themeButton={themeButton}/>
+        </Suspense>
+      </main>}
+      <main hidden={!inChat} className={home ? "home" : "chat"}>
         <header className="topbar">
           {sideButton}
           {hidden && <IconButton label="新建对话" name="compose" onClick={newChat}/>}
@@ -217,11 +243,9 @@ export default function App() {
               <h1>想找回哪段记忆？</h1>
               <p>说说你还记得的细节，我来帮你查找原文。</p>
               {composer}
-              <Suggestions projects={projects} onSelect={text => {
-                setInput(text);
-                inputRef.current.focus();
-                inputRef.current.setSelectionRange(text.length, text.length);
-              }}/>
+              {inChat && <Discovery catalogue={catalogue} onSelect={prefill}
+                onWorkspace={() => open("workspace")} onUpload={() => open("upload")}
+                onRefresh={refreshDocuments} editing={Boolean(input.trim())}/>}
             </section>
           </div>
         ) : chat.loading ? <div className="loading" role="status">正在打开对话…</div> : (
@@ -235,7 +259,7 @@ export default function App() {
       </main>
       {panel === "library" && <Library documents={documents} refresh={refreshDocuments}
         onClose={close} onUpload={() => open("upload")}/>}
-      {panel === "upload" && <Upload onClose={close} onUpdate={refreshDocuments}/>}
+      {panel === "upload" && <Upload onClose={close} onUpdate={refreshDocuments} onWorkspace={() => open("workspace")}/>}
       {panel === "search" && <HistorySearch items={chat.conversations} onClose={close} onSelect={navigate}/>}
       {panel === "settings" && <Settings theme={theme} onTheme={setTheme} setStatus={setStatus} setModel={setModel} onClose={close}/>}
     </div>

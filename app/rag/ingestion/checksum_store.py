@@ -274,6 +274,15 @@ class ChecksumStore:
             ).fetchone()
         return _registry_record(row) if row is not None else None
 
+    def current_records(self, collection_name: str) -> list[dict[str, Any]]:
+        """Stable ordering for the reader and workspace, with no legacy path fallback."""
+        with _get_conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM document_registry WHERE collection_name = ? AND version_id <> '' "
+                "ORDER BY last_ingested_at DESC, source, document_id", (collection_name,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def get_by_document_id(
         self,
         document_id: str,

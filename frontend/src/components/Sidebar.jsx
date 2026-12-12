@@ -23,7 +23,7 @@ export function HistorySearch({ items, onSelect, onClose }) {
   );
 }
 
-export default function Sidebar({ chat, evaluation, onNew, onSelect, open, count, model, status, mobile, onClose }) {
+export default function Sidebar({ chat, evaluation, workbench, onNew, onSelect, open, count, model, status, mobile, onClose }) {
   const [deleting, setDeleting] = useState(false);
   const [target, setTarget] = useState(null);
   return (
@@ -33,12 +33,15 @@ export default function Sidebar({ chat, evaluation, onNew, onSelect, open, count
         {mobile && <IconButton name="close" label="关闭导航" onClick={onClose}/>}
       </div>
       <div className="nav-actions">
-        <button className={evaluation ? undefined : "new-chat"} onClick={onNew} disabled={chat.loading}>
+        <button className={evaluation || workbench ? undefined : "new-chat"} onClick={onNew} disabled={chat.loading}>
           <Icon name="compose" />新建对话<kbd>{modifier}⇧O</kbd>
         </button>
         <button onClick={() => open("search")}><Icon name="search"/>搜索对话<kbd>{modifier}K</kbd></button>
         <button onClick={() => open("library")}><Icon name="books"/>我的文档
           {count != null && <span className="count">{count}</span>}
+        </button>
+        <button onClick={() => open("workspace")} aria-current={workbench ? "page" : undefined}>
+          <Icon name="desk"/>工作台
         </button>
         <button onClick={() => open("evaluation")} aria-current={evaluation ? "page" : undefined}>
           <Icon name="chart"/>评估
@@ -49,9 +52,9 @@ export default function Sidebar({ chat, evaluation, onNew, onSelect, open, count
           <section key={title}>
             <h3>{title}</h3>
             {items.map(c => (
-              <div key={c.id} className={`history-item ${!evaluation && chat.conversationId === c.id ? "selected" : ""}`}>
+              <div key={c.id} className={`history-item ${!evaluation && !workbench && chat.conversationId === c.id ? "selected" : ""}`}>
                 <button className="history-link" onClick={() => onSelect(c.id)}
-                  aria-current={!evaluation && chat.conversationId === c.id ? "page" : undefined}
+                  aria-current={!evaluation && !workbench && chat.conversationId === c.id ? "page" : undefined}
                   disabled={chat.loading} title={c.title}>
                   <Icon name="chat" size={17}/><span>{c.title || "未命名"}</span>
                 </button>

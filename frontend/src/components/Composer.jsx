@@ -81,23 +81,3 @@ export function Composer({ inputRef, value, setValue, onSend, onStop, busy, wait
     </form>
   );
 }
-
-export function Suggestions({ projects, onSelect }) {
-  const prompts = [
-    ["film", "电影档期", "《流浪地球》选了哪个档期？", "我记得有次聊到流浪地球，选的什么档期来着？"],
-    projects
-      ? ["bank", "银行接口", "银行接口最后用了什么方案？", "我记得有个银行接口项目，最后采用了什么方案来着？"]
-      : ["chip", "人工智能", "会上聊了哪个行业的 AI 应用？", "我记得有场讨论人工智能的会议，具体讨论的是哪个行业的应用来着？"],
-    ["graph", "投资论坛", "论坛上提到的投资组合叫什么？", "我记得有人给投资组合取名字，叫什么来着？"],
-  ];
-  return (
-    <section className="suggestions" aria-label="示例问题">
-      {prompts.map(([icon, label, text, query]) => (
-        <button type="button" key={icon} onClick={() => onSelect(query)}>
-          <span className="topic"><Icon name={icon} size={19} />{label}<Icon name="diagonal" size={16}/></span>
-          <span>{text}</span>
-        </button>
-      ))}
-    </section>
-  );
-}

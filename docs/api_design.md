@@ -534,3 +534,21 @@ Host: 127.0.0.1:8001
 ```
 
 按钮提交以当前 `session_id` 和 `revision` 为准。第二次仍无法确认则结束，失效按钮返回 409 或流式 error。
+
+## 工作台目录与推荐
+
+`GET /workspace` 按当前集合的有效版本返回 `revision` 和 `groups`。每组包含稳定 `id`、随资料变化的 `revision`、类型、主题词、节选、关联组编号、建议问题及带版本的文档列表。浏览器只持有逻辑名称。示意响应节选如下。
+
+```json
+{"revision":"0123456789abcdef12345678","groups":[{"id":"f123456789abcdef12345678","name":"收银","kind":"project","topics":["银行接口"]}]}
+```
+
+`POST /workspace/ideas` 只接受当前目录版本及 1 至 3 个组编号。服务端限本机回环地址和 local 提供商。云端模式或繁忙时返回空建议，前端使用目录结果。目录已变更返回 409。
+
+```json
+{"revision":"0123456789abcdef12345678","groups":["f123456789abcdef12345678"]}
+```
+
+```json
+{"status":"ready","ideas":{"f123456789abcdef12345678":{"topic":"银行接口","question":"银行接口遇到哪些问题？"}}}
+```

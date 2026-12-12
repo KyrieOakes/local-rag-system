@@ -172,6 +172,8 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - `app/rag/recognition.py` prepares at most one additional set of literal, distinctive cues across the same groups in the same order. Only the pending question exposes `has_alternative` and `cue`. The private reserve lives in `RecoveryTask`, is consumed on feedback and uses the existing revision and version checks. The two-question limit includes swapping cues.
 - `启动RAG工作台.command` runs `scripts.run_memory_demo --workspace --open` with separate ports 5174/8002, database, sessionStorage key and `workspace_zh_v2` collection. `examples/workspace/` contains original fictional material. It is isolated from VCSum and the development and holdout evaluations.
 
+- `app/api/workspace.py` exposes `GET /workspace` and `POST /workspace/ideas`. `app/services/workspace/library.py` binds samples to the active registry, original reader and versions. Only the local loopback model may make automatic background suggestions. `frontend/src/workspace/` renders the dynamic home and `#/workspace`. Revalidate after uploads/deletions.
+
 ### Evaluation page
 
 - `frontend/src/evaluation/` is loaded via `#/evaluation`. The current chat and draft remain mounted. Overview and method read the checked-in aggregate snapshot. Review alone requests the matching private replay via the configured API.
@@ -184,7 +186,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 307 Python unittest cases plus 29 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 315 Python unittest cases plus 32 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

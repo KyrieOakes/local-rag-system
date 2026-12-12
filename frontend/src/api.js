@@ -26,6 +26,21 @@ const api = axios.create({
   headers: authHeaders,
 });
 
+export async function loadWorkspace(signal) {
+  return (await api.get("/workspace", { signal, timeout: 30000 })).data;
+}
+
+export async function workspaceRequest(action, data, signal) {
+  try {
+    return (await api.post("/workspace/" + action, data, { signal, timeout: 80000 })).data;
+  } catch (error) {
+    const detail = error.response?.data?.detail;
+    if (error.response?.status === 401) throw new Error("请检查服务的访问密钥。", { cause: error });
+    throw new Error(typeof detail === "string" && /[一-龥]/.test(detail)
+      ? detail : "处理未完成，请检查本机服务后重试。", { cause: error });
+  }
+}
+
 export async function currentModel() {
   const res = await api.get('/rag/model', { timeout: 6000 });
   return res.data;
