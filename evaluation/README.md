@@ -275,3 +275,24 @@ python -m evaluation.run_candidate_eval --replay "$out/new-live.json" --output "
 group_loss 与 evidence_loss 分开记录。routing 表示路由未进入该路径，retrieval 表示在宽召回池已缺失，rerank 表示排名变化后掉出，aggregation 表示候选抽取或分组排序时丢失，outside_window 表示精排前后都在生成窗口外。候选引用和生成窗口彼此独立。该评估不运行答案生成，也不证明主动澄清有效。
 
 2026-12-12 的两轮结果及逐题分析见[开发记录](../logs/DevLog-2026-12-12-模糊查询与候选聚合.md)。
+
+## 多轮回忆评估
+
+[首轮报告与演示](../docs/memory-recovery-evaluation.md) 描述 A–E 和 E+ 的口径。只在本机独立评估集合运行。工作目录为仓库根目录。已有本地快照时，首条 Python 命令只重算指标。
+
+```bash
+conda activate localrag
+python -m evaluation.recovery_metrics --run v1
+export HF_HUB_OFFLINE=1 NO_PROXY=127.0.0.1,localhost
+export QDRANT_COLLECTION=memory_eval_zh_dev_v1
+python -m evaluation.run_recovery_eval dev --run rerun1
+export QDRANT_COLLECTION=memory_eval_zh_test_v1
+python -m evaluation.run_recovery_eval test --run rerun1
+python -m evaluation.recovery_metrics --run rerun1
+```
+
+每个划分使用 `data/processed/vcsum/recovery/{dev,test}/corpus/` 和同级 cases.jsonl。当前机器的本地制备脚本为 `PYTHONPATH=. python data/processed/vcsum/recovery/prepare.py`。重新制备会写入同名文件，已有快照无需再执行。真实语料和具体问题按计划不提交。新环境需自行准备获授权的语料与标注，分别执行 `python ingest.py --input_dir data/processed/vcsum/recovery/dev/corpus --collection_name memory_eval_zh_dev_v1 --batch_size 32`，保留集将两处 dev 改为 test。服务使用本机模型、混合索引和 cross_encoder。
+
+标注为每行一个 JSON，含 case_id（划分名加十进制序号）、split、source_type、kind、question、allowed、target、distractor、clue、facts、evidence、refusal。target 是真实组或 null。clue 是允许用户给出的区分短语。facts 中每个事实对应 evidence 中一个位置，字段为 source（语料目录内相对路径）、start、end（字符区间，左闭右开）、utterance（会议发言号或 null）。类型与数量由 runner 的 COUNTS 固定。缺索引、内容哈希变化、跨集重名目录或不匹配标注会停止运行。开发集可指定 `--routes data/processed/vcsum/recovery/dev/routes.jsonl` 复用本机首轮路由，输入问题和改写必须吻合。
+
+每个运行目录保留 config.json、按题编号命名的六组原始结果和 metrics.json。后者含逐题失败原因、指标分母、分来源统计、相邻组配对变化。路由失败留在分母，分母为零时比例为 null。v1 之后修改代码或更换模型需选新 --run。不同运行不要混合计分。

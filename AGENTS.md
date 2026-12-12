@@ -144,6 +144,8 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 
 - Phase 4: ADAPTIVE_CLARIFICATION_ENABLED defaults off and requires MEMORY_RECOVERY_ENABLED. Both query endpoints accept optional feedback (session_id, revision, option_id). app/rag/feedback.py resolves pending choices before routing. app/rag/clarification_store.py checks revisions and stores the task atomically with the exchange. Stale choices produce 409 or an SSE error. Conversation detail restores the current pending clarification. Only quoted answers get final sources. Explicit comparisons stay on standard RAG.
 
+- Phase 6: evaluation/run_recovery_eval.py runs paired A–E plus E+ on independent memory_eval_zh_dev_v1 and memory_eval_zh_test_v1 collections only. python -m evaluation.recovery_metrics scores complete local trials. Keep cases, excerpts, transcripts and per-case results under ignored data/processed/vcsum/recovery. docs/memory-recovery-evaluation.md records the frozen v1 limitations.
+
 ### Infrastructure and tests
 
 - Qdrant is pinned to `qdrant/qdrant:v1.18.2` in Compose. Hybrid rollout must use a new collection with `RETRIEVAL_INDEX_SCHEMA=hybrid`; do not point that schema at the legacy unnamed-vector collection.
@@ -151,7 +153,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 248 Python unittest cases plus 14 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 255 Python unittest cases plus 14 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 
