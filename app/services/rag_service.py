@@ -228,6 +228,8 @@ def _build_sources(retrieved_results: list) -> list[SourceChunk]:
     return [
         SourceChunk(
             content=document.page_content,
+            document_id=document.metadata.get("document_id"),
+            version_id=document.metadata.get("version_id"),
             source=document.metadata.get("source"),
             file_name=document.metadata.get("file_name"),
             file_path=document.metadata.get("file_path"),
@@ -284,6 +286,7 @@ def _commit_recovery(outcome, cid, turn_id, question):
     verify_versions(task.collection, refs)
     sources = [
         SourceChunk(content=c.evidence.content, source=c.evidence.source,
+                    document_id=c.evidence.document_id, version_id=c.evidence.version_id,
                     group_id=c.group_id, evidence_id=c.evidence.evidence_id,
                     claim_index=c.claim_index, quote=c.quote, utterance=c.evidence.utterance, page=c.evidence.page,
                     chunk_index=c.evidence.chunk_index)

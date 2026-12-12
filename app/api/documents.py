@@ -171,15 +171,17 @@ def get_documents():
 
 
 @router.get("/{document_id}/content", response_class=Response)
-def document_content(document_id: UUID, as_text: bool = False):
+def document_content(document_id: UUID, as_text: bool = False, version_id: str | None = None):
     """Fetch only the currently indexed file, never a client-supplied path."""
     try:
-        data, media_type, name = read_document(str(document_id), as_text=as_text)
+        data, media_type, name, version = read_document(
+            str(document_id), as_text=as_text, expected_version=version_id)
     except DocumentReadError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     return Response(data, media_type=media_type, headers={
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name, safe='')}",
         "Cache-Control": "private, no-store",
+        "X-Document-Version": version,
         "X-Content-Type-Options": "nosniff",
     })
 

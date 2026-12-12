@@ -34,7 +34,7 @@ def validate(versions: dict[str, str]) -> None:
 
 
 def text_of(doc_id: str) -> str:
-    data, _, _ = read_document(doc_id, as_text=True)
+    data, _, _, _ = read_document(doc_id, as_text=True)
     try:
         return data.decode("utf-8-sig").replace("\r\n", "\n")
     except UnicodeDecodeError as exc:

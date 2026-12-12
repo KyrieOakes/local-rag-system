@@ -566,3 +566,19 @@ Host: 127.0.0.1:8001
 ```
 
 `offset` 按服务端统一换行后的原文，以 Unicode 码位从 0 起算。`date` 可为空。`conflicts` 与 `revisions` 都携带 `field`、`id` 和 `options` 数组，选项包含事件 `id` 与提取的 `value`，已调整项额外提供 `current` 事件编号。`omitted` 是受展示上限影响而未列出的匹配数。
+
+## 单篇阅读与可定位引用
+
+`GET /documents/{document_id}/content` 新增可选 `version_id`。校验通过后通过 `X-Document-Version` 返回实际版本，旧引用与登记版本不符时返回 409。新回答的 `sources` 也携带可用的 `document_id` 和 `version_id`。
+
+`POST /workspace/read` 接收问答 `question`、解释 `explain` 或要点 `summary`。仅接受一份文档，选区最多 1,600 字，问题和上次问题分别最多 420 字，`occurrence` 从 0 开始。远程模型须显式提交 `allow_remote=true`。
+
+```json
+{"document_id":"2656df2d-190b-41eb-99e1-ace254904020","version_id":"v1","intent":"explain","selection":"同步重试","occurrence":0}
+```
+
+```json
+{"version_id":"v1","scope":"selection","status":"answered","items":[{"answer":"评审否决了同步重试。","quote":"评审否决了同步重试。","offset":13}]}
+```
+
+`scope` 的可选值为 `selection`、`document` 和 `excerpts`。找不到可核对的依据时返回 `insufficient` 和空列表。拒绝远程发送返回 403，选区或版本失效返回 409，模型异常返回 503。

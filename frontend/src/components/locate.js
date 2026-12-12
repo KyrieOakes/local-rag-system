@@ -1,21 +1,23 @@
+import { plain } from "./reader";
+
 // Search only visible text nodes. Never inject markup from a document or a query.
 export function locate(root, focus, raw) {
   if (!root || !focus.quote) return;
-  const needle = focus.quote.replace(/\s/g, "");
+  const needle = plain(focus.quote);
   if (!needle) return;
   const nodes = [];
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   let text = "";
   while (walk.nextNode()) {
     const node = walk.currentNode;
-    const part = node.data.replace(/\s/g, "");
+    const part = plain(node.data);
     if (part) nodes.push({ start: text.length, end: text.length + part.length, node });
     text += part;
   }
   let index = text.indexOf(needle);
   if (index < 0) return;
   if (Number.isInteger(focus.offset)) {
-    const prefix = Array.from(raw).slice(0, focus.offset).join("").replace(/\s/g, "");
+    const prefix = plain(Array.from(raw).slice(0, focus.offset).join(""));
     const skip = prefix.split(needle).length - 1;
     for (let i = 0; i < skip; i++) {
       const next = text.indexOf(needle, index + needle.length);
@@ -27,7 +29,7 @@ export function locate(root, focus, raw) {
     const { node, start } = nodes.find(item => item.start <= n && item.end > n);
     let seen = start;
     for (let i = 0; i < node.length; i++) {
-      if (!/\s/.test(node.data[i]) && seen++ === n) return [node, i + Number(last)];
+      if (plain(node.data[i]) && seen++ === n) return [node, i + Number(last)];
     }
   }
   const range = new Range();

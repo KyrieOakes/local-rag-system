@@ -116,13 +116,13 @@ export async function listDocuments() {
   return res.data;
 }
 
-export async function documentContent(id, { asText = false, signal } = {}) {
+export async function documentContent(id, { asText = false, version, signal } = {}) {
   if (!id) throw new Error('缺少文档编号，请重新导入。');
   try {
     const result = await api.get(`/documents/${encodeURIComponent(id)}/content`, {
-      responseType: 'blob', params: asText ? { as_text: true } : {}, signal,
+      responseType: 'blob', params: { as_text: asText || undefined, version_id: version || undefined }, signal,
     });
-    return result.data;
+    return { blob: result.data, version: result.headers['x-document-version'] };
   } catch (error) {
     const data = error.response?.data;
     if (data instanceof Blob) {

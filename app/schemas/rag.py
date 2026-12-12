@@ -41,6 +41,8 @@ class QueryRequest(BaseModel):
 
 
 class SourceChunk(BaseModel):
+    document_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    version_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     claim_index: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
     utterance: int | None = Field(default=None, exclude_if=lambda value: value is None)
     group_id: str | None = Field(default=None, exclude_if=lambda value: value is None)

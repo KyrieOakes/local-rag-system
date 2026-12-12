@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { currentModel, listDocuments } from "./api";
 import { modelLabel } from "./presentation";
+import { ReadingContext } from "./components/readingContext";
 import useChat from "./useChat";
 import { IconButton } from "./components/Dialog";
 import Sidebar, { HistorySearch } from "./components/Sidebar";
@@ -206,6 +207,7 @@ export default function App() {
   const title = chat.conversations.find(c => c.id === chat.conversationId)?.title || chat.messages[0]?.content;
 
   return (
+    <ReadingContext.Provider value={{ prefill, documents: documents.items, label, remote: model?.provider === "cloud" }}>
     <div className={`workspace ${hidden ? "collapsed" : ""}`}>
       {!mobile && <aside inert={collapsed}>{sidebar}</aside>}
       {mobile && panel === "drawer" && <Drawer onClose={close}>{sidebar}</Drawer>}
@@ -263,5 +265,6 @@ export default function App() {
       {panel === "search" && <HistorySearch items={chat.conversations} onClose={close} onSelect={navigate}/>}
       {panel === "settings" && <Settings theme={theme} onTheme={setTheme} setStatus={setStatus} setModel={setModel} onClose={close}/>}
     </div>
+    </ReadingContext.Provider>
   );
 }

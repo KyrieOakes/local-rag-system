@@ -1,5 +1,5 @@
 """Only accept logical document identities. Never expose registered local paths."""
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Response
@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.services.workspace.ideas import suggest
 from app.services.workspace.library import MAX_SOURCES, catalogue, read_sources, validate
+from app.services.workspace.reading import assist
 from app.services.workspace.timeline import timeline
 
 
@@ -64,3 +65,19 @@ def inspect_records(request: Selection, response: Response):
     result = timeline(read_sources(request.versions))
     validate(request.versions)
     return result
+
+
+class ReadRequest(DocumentRef):
+    intent: Literal["question", "explain", "summary"]
+    question: str = Field(default="", max_length=420)
+    selection: str = Field(default="", max_length=1600)
+    occurrence: int = Field(default=0, ge=0, le=10000)
+    previous: str = Field(default="", max_length=420)
+    allow_remote: bool = Field(default=False, strict=True)
+
+
+@router.post("/read")
+def read_selection(request: ReadRequest, response: Response):
+    private_response(response)
+    return assist(str(request.document_id), request.version_id,
+                  **request.model_dump(exclude={"document_id", "version_id"}))
