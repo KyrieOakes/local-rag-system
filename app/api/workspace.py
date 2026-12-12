@@ -1,10 +1,12 @@
 """Only accept logical document identities. Never expose registered local paths."""
+from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.services.workspace.briefs import generate
 from app.services.workspace.ideas import suggest
 from app.services.workspace.library import MAX_SOURCES, catalogue, read_sources, validate
 from app.services.workspace.reading import assist
@@ -81,3 +83,19 @@ def read_selection(request: ReadRequest, response: Response):
     private_response(response)
     return assist(str(request.document_id), request.version_id,
                   **request.model_dump(exclude={"document_id", "version_id"}))
+
+
+class BriefRequest(Selection):
+    revision: Key
+    mode: Literal["meeting", "handover", "weekly"]
+    choices: dict[Key, Key] = Field(default_factory=dict, max_length=120)
+    focus: str = Field(default="", max_length=180)
+    week_ending: date | None = Field(default=None, ge=date(1, 1, 7))
+    use_ai: bool = Field(default=True, strict=True)
+    allow_remote: bool = Field(default=False, strict=True)
+
+
+@router.post("/brief")
+def prepare_brief(request: BriefRequest, response: Response):
+    private_response(response)
+    return generate(read_sources(request.versions), **request.model_dump(exclude={"documents"}))

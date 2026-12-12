@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { currentModel, listDocuments } from "./api";
 import { modelLabel } from "./presentation";
+import { detectMode } from "./workspace/brief";
 import { ReadingContext } from "./components/readingContext";
 import useChat from "./useChat";
 import { IconButton } from "./components/Dialog";
@@ -77,7 +78,8 @@ export default function App() {
   const dark = theme === "dark" || (theme === "auto" && darkSystem);
   const home = chat.messages.length === 0 && !chat.loading;
   const docRequest = useRef(0);
-  const catalogue = useCatalogue(documents, (home && inChat) || workbench);
+  const requestedBrief = inChat && !chat.pending && !chat.busy ? detectMode(input) : null;
+  const catalogue = useCatalogue(documents, ((home || !!requestedBrief) && inChat) || workbench);
 
 
   async function refreshDocuments() {
@@ -190,6 +192,7 @@ export default function App() {
     model={label} status={status} onNew={newChat} onSelect={navigate} />;
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
     onSend={send} onStop={chat.stop} onUpload={() => open("upload")}
+    brief={requestedBrief} groups={catalogue.groups}
     waiting={!!chat.pending} force={force} setForce={setForce}/>;
   // Discard the drawer when the persistent desktop navigation takes over.
   if (!mobile && panel === "drawer") setPanel("");
@@ -218,7 +221,7 @@ export default function App() {
       </main>}
       {workbench && <main className="workbench">
         <Suspense fallback={<div className="loading" role="status">正在打开工作台…</div>}>
-          <WorkspacePage catalogue={catalogue} groupId={hash.split("/")[2]} onRefresh={refreshDocuments}
+          <WorkspacePage catalogue={catalogue} groupId={hash.split("/")[2]} brief={hash.split("/")[3]} onRefresh={refreshDocuments}
             onUpload={() => open("upload")} onAsk={prefill} onBack={returnToChat}
             sideButton={sideButton} themeButton={themeButton}/>
         </Suspense>

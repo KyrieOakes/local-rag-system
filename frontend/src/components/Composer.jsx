@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import BriefSuggestion from "../workspace/BriefSuggestion";
 import Icon from "./Icon";
 import { IconButton } from "./Dialog";
 
@@ -47,7 +48,7 @@ function ModePicker({ force, onChange, disabled }) {
   );
 }
 
-export function Composer({ inputRef, value, setValue, onSend, onStop, busy, waiting, force, setForce, onUpload }) {
+export function Composer({ inputRef, value, setValue, brief, groups, onSend, onStop, busy, waiting, force, setForce, onUpload }) {
   useLayoutEffect(() => {
     const el = inputRef.current;
     el.style.height = "auto";
@@ -65,6 +66,7 @@ export function Composer({ inputRef, value, setValue, onSend, onStop, busy, wait
           }
         }}
         aria-label="输入问题" placeholder={waiting ? "描述更多线索，或直接选择上方的选项…" : "输入问题，或描述你记得的线索…"} />
+      {brief && !!groups?.length && <BriefSuggestion key={brief} mode={brief} groups={groups} text={value}/>}
       <div className="composer-tools">
         <IconButton label="添加文档到知识库" name="plus" onClick={onUpload} />
         <span className="separator" />

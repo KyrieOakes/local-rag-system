@@ -582,3 +582,17 @@ Host: 127.0.0.1:8001
 ```
 
 `scope` 的可选值为 `selection`、`document` 和 `excerpts`。找不到可核对的依据时返回 `insufficient` 和空列表。拒绝远程发送返回 403，选区或版本失效返回 409，模型异常返回 503。
+
+## 生成会前、交接和周报草稿
+
+`POST /workspace/brief` 接收文档编号与版本、当前时间线 `revision`、用途 `mode`，以及可选的关注点 `focus`、个人选择 `choices`、周报截止日 `week_ending`。`choices` 只接受当前冲突编号到对应选项编号的映射，无效或过时选择返回 409。服务端会重新读取资料并计算时间线，不能从浏览器提交结论或原文。示意请求和响应节选如下。
+
+```json
+{"documents":[{"document_id":"2656df2d-190b-41eb-99e1-ace254904020","version_id":"v1"}],"revision":"0123456789abcdef12345678","mode":"weekly","week_ending":"2026-03-28","choices":{},"focus":"试点","use_ai":false}
+```
+
+```json
+{"title":"项目周报","period":{"start":"2026-03-22","end":"2026-03-28"},"sections":[{"title":"后续跟进","name":"actions","items":[{"kind":"task","origin":"quote","refs":["5ff061d785d0693dec00ddbb"],"text":"待办事项仍需跟进。"}]}],"fallback":false,"ai_count":0}
+```
+
+另有 `meeting` 和 `handover` 两种用途。周报仅使用指定日期及之前六天的记录，默认截至时间线最新记录。`refs` 关联原始时间线节点。`use_ai` 默认为真，非回环服务需明确允许 `allow_remote`。AI 不可用或改写全部未通过时 `fallback` 为真，人工主动选择原文整理时为假。

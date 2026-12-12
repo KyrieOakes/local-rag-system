@@ -125,7 +125,7 @@ def _audit(rows: list[Event], sources: list[Source]):
         for event, fact in records:
             by_value[fact.value] = {"id": event.id, "value": fact.value}
         entry = {"id": digest(field, *(e.id for e, _ in records)), "field": field,
-                 "options": list(by_value.values())}
+                 "records": [e.id for e, _ in records], "options": list(by_value.values())}
         if changed:
             revisions.append({**entry, "current": final_event.id})
         else:

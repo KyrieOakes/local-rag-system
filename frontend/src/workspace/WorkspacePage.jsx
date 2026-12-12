@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import Icon from "../components/Icon";
 import { IconButton, SearchField } from "../components/Dialog";
 import { icons, kinds, matchingGroups, openGroup } from "./catalogue";
@@ -7,6 +7,9 @@ import { workspaceRequest } from "../api";
 import { customGroup, refsFor, storedChoices } from "./events";
 import { Conflicts, PickFiles, Timeline } from "./Timeline";
 
+import { draftKey, modes, openBrief } from "./brief";
+
+const BriefEditor = lazy(() => import("./BriefEditor"));
 const DocumentPreview = lazy(() => import("../components/DocumentPreview"));
 const demo = import.meta.env.VITE_WORKSPACE_DEMO === "true";
 
@@ -97,7 +100,7 @@ function Materials({ group, groups, onOpen, onAsk }) {
   </div>;
 }
 
-function Story({ report, group, groups, onOpen, onInspect, onAsk }) {
+function Story({ report, group, groups, onOpen, onInspect, onAsk, brief }) {
   const key = "rag.review." + report.revision;
   const [choices, setChoices] = useState(() => {
     try { return storedChoices(report, JSON.parse(localStorage.getItem(key))); }
@@ -115,6 +118,13 @@ function Story({ report, group, groups, onOpen, onInspect, onAsk }) {
       setWarning("");
     } catch { setWarning("浏览器未保存偏好，仅本次打开有效。"); }
   }
+  if (brief) {
+    const cacheKey = draftKey(report, choices, brief);
+    return <Suspense fallback={<p role="status">正在打开简报…</p>}>
+      <BriefEditor key={cacheKey} cacheKey={cacheKey} group={group} report={report} choices={choices}
+        mode={brief} onInspect={onInspect}/>
+    </Suspense>;
+  }
   return <>
     {warning && <p role="status">{warning}</p>}
     <div className="ws-columns">
@@ -127,7 +137,7 @@ function Story({ report, group, groups, onOpen, onInspect, onAsk }) {
   </>;
 }
 
-function Group({ group, groups, onAsk, onRefresh }) {
+function Group({ group, groups, onAsk, onRefresh, brief }) {
   const [preview, setPreview] = useState(null);
   const [selecting, setSelecting] = useState(false);
   const [loaded, setLoaded] = useState(null);
@@ -152,6 +162,10 @@ function Group({ group, groups, onAsk, onRefresh }) {
       <div><h1>{group.name}</h1><Topics terms={group.topics}/></div>
       <div className="ws-buttons">
         <button className="ws-light" onClick={() => setSelecting(true)}><Icon name="layers" size={16}/>选择资料</button>
+        {brief ? <button className="ws-primary" onClick={() => openGroup(group.id)}>
+          <Icon name="timeline" size={17}/>返回时间线</button>
+          : loaded?.report && <button className="ws-primary" onClick={() => openBrief(group.id, "meeting")}>
+            <Icon name="write" size={17}/>准备简报</button>}
       </div>
     </div>
     {tooMany || loaded?.message ?
@@ -165,7 +179,7 @@ function Group({ group, groups, onAsk, onRefresh }) {
         </div>
         <Materials group={group} groups={groups} onOpen={open} onAsk={onAsk}/>
       </div> : !loaded ? <p role="status">正在核对记录日期与出处…</p> :
-        <Story key={loaded.report.revision} report={loaded.report} group={group} groups={groups}
+        <Story key={loaded.report.revision} brief={brief} report={loaded.report} group={group} groups={groups}
           onAsk={onAsk} onOpen={open} onInspect={inspect}/>}
     {selecting && <PickFiles groups={groups} initial={tooMany ? [] : documents} onClose={() => setSelecting(false)}/>}
     {preview && <Suspense fallback={<p role="status">正在打开原文…</p>}>
@@ -175,8 +189,9 @@ function Group({ group, groups, onAsk, onRefresh }) {
 }
 
 export default function WorkspacePage({ sideButton, themeButton, onBack, onAsk, onUpload, onRefresh,
-  catalogue, groupId }) {
-  const group = catalogue.groups?.find(item => item.id === groupId) || customGroup(catalogue.groups || [], groupId);
+  catalogue, groupId, brief }) {
+  const group = useMemo(() => catalogue.groups?.find(item => item.id === groupId) ||
+    customGroup(catalogue.groups || [], groupId), [catalogue.groups, groupId]);
   return <>
     <header className="topbar">
       {sideButton}
@@ -190,7 +205,7 @@ export default function WorkspacePage({ sideButton, themeButton, onBack, onAsk, 
       {catalogue.loading ? <div role="status" className="ws-blank">正在整理资料…</div> :
         catalogue.error ? <div className="ws-blank" role="alert">无法打开工作台，请检查后端服务。
           <button className="ws-link" onClick={onRefresh}>重试</button></div> :
-          group ? <Group key={group.revision} group={group} groups={catalogue.groups} onAsk={onAsk} onRefresh={onRefresh}/> :
+          group ? <Group key={group.revision} brief={Object.hasOwn(modes, brief) ? brief : null} group={group} groups={catalogue.groups} onAsk={onAsk} onRefresh={onRefresh}/> :
             groupId ? <div className="ws-blank">这组资料已更新或移除。
               <button className="ws-link" onClick={() => openGroup()}>查看全部主题</button></div> :
               <Collections groups={catalogue.groups} onUpload={onUpload}/>}

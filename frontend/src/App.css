@@ -777,3 +777,18 @@ button.danger { background: #db3434; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.draft-hint {
+  display: flex; align-items: center; max-width: 100%; width: fit-content; border-radius: 15px;
+  color: var(--blue); background: var(--tint); font-size: 13px; gap: 5px; padding: 7px 10px; margin: 6px 0;
+}
+.draft-hint span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.draft-hint:hover { background: var(--selected); }
+.brief-picker p { color: var(--muted); font-size: 14px; margin-bottom: 15px; }
+.brief-picker .sheet-scroll { margin-top: 15px; }
+.brief-picker .sheet-scroll button {
+  width: 100%; padding: 13px 10px; text-align: left; gap: 10px; font-size: 15px; justify-content: flex-start;
+}
+.brief-picker .sheet-scroll button:hover { background: var(--hover); }
+.brief-picker button span { overflow-wrap: anywhere; }
+.brief-picker button small { white-space: nowrap; color: var(--muted); margin-left: auto; }
