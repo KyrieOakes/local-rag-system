@@ -443,13 +443,13 @@ CLI 复用生产 retriever，可选 query processor 和 reranker：
 ```bash
 conda activate localrag
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --retrieval-mode dense \
   --experiment-name vector-baseline
 
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --retrieval-mode hybrid \
   --hybrid-fusion rrf \

@@ -5,7 +5,7 @@
 将检索结果与标注的相关文档进行比对，输出结构化评估报告。
 
 用法：
-    python evaluation/run_retrieval_eval.py --dataset evaluation/datasets/golden_retrieval.example.jsonl --top-k 5 --experiment-name my-experiment
+    python evaluation/run_retrieval_eval.py --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results --top-k 5 --experiment-name my-experiment
 
 评估流程：
 1. 加载 JSONL 数据集（每行一个测试用例：question + relevant_sources）

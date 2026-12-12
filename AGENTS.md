@@ -27,7 +27,7 @@ docker compose --profile full up --build -d
 # Directory ingestion
 python -m scripts.verify_vcsum
 python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 32 --collection_name memory_zh_v1
-python ingest.py --input_dir data/engineering --batch_size 32 --collection_name my_collection
+python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 32 --collection_name my_collection
 
 # Evaluation
 pip install -r requirements-eval.txt
@@ -120,6 +120,8 @@ App.jsx still coordinates the UI. components/ClarificationCard.jsx and EvidenceP
 
 ### Chinese meeting development
 
+The legacy English training samples, reports and local_rag_docs / local_rag_docs_hybrid_v1 indexes have been retired. Use the prepared VCSum corpus and local references.
+
 - For VCSum run `python scripts/prepare_vcsum.py` and `python -m scripts.verify_vcsum`. Only index `data/processed/vcsum/v1/corpus` into the isolated hybrid collection `memory_zh_v1`. See evaluation/README.md for local evaluation commands. Keep raw data, references and reports out of Git.
 - The version fingerprint includes the grouping schema and relative source. Directory scans preserve relative paths. The reserved `vcsum-<id>/transcript.md` layout uses a meeting group and zero-based utterance IDs, folder paths use project groups and loose files use document groups.
 - `retrieve_relevant_documents(group_id=...)` scopes all retrieval modes, including both fusion prefetch branches. Versioned points are checked against a batched SQLite snapshot with at most two refills. Legacy unversioned payloads remain compatible. The HTTP query contract is unchanged.
@@ -138,7 +140,7 @@ App.jsx still coordinates the UI. components/ClarificationCard.jsx and EvidenceP
 - `evaluation/retrieval_metrics/matching.py` — stable evidence labels; unmatched gold remains in the denominator.
 - `evaluation/retrieval_metrics/evaluator.py` — evidence-level Recall/Precision/MRR/NDCG while preserving original ranks; chunk-level context quality.
 - `evaluation/retrieval_eval_pipeline.ipynb` — deterministic demo/live analysis and multi-experiment comparison; LIVE Rerank records attempted/applied/fallback, DEMO disables Rerank, primary metrics use only top K, and comparison rejects incompatible provenance.
-- `evaluation/datasets/golden_retrieval.example.jsonl` — 22 annotated examples.
+- `data/processed/vcsum/v1/references/retrieval_dev.jsonl` — 10 local Chinese labels from the prepared development release.
 - Notebook runtime packages (`pandas`, `matplotlib`, `seaborn`, `jupyter`, `nbconvert`) are pinned in optional `requirements-eval.txt`; the backend image installs only `requirements.txt`.
 
 Historical reports without `metric_semantics_version=evidence-label-v2` are not comparable to current results. Do not cite their scores as current evidence.

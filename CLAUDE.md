@@ -15,8 +15,8 @@ conda activate localrag
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 
 # Batch ingest local directories
-python ingest.py --input_dir data/engineering --batch_size 64
-python ingest.py --input_dir data/engineering --batch_size 32 --collection_name my_collection
+python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 64
+python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 32 --collection_name my_collection
 
 # Qdrant vector database
 docker compose up -d
@@ -45,7 +45,7 @@ Copy `.env.example` to `.env` before starting. The backend reads configuration f
 python scripts/clear_qdrant.py && rm -f data/ingestion_state.db
 
 # Evaluation (offline retrieval quality assessment)
-python evaluation/run_retrieval_eval.py --dataset evaluation/datasets/golden_retrieval.example.jsonl --top-k 5 --experiment-name my-experiment
+python evaluation/run_retrieval_eval.py --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results --top-k 5 --experiment-name my-experiment
 python evaluation/run_retrieval_eval.py --dataset ... --top-k 5 --use-reranker --reranker-type cross_encoder --rerank-top-n 20 --experiment-name rerank-test
 jupyter notebook evaluation/retrieval_eval_pipeline.ipynb   # full pipeline + strategy comparison
 
@@ -95,12 +95,12 @@ python -m unittest discover tests/
 - `run_retrieval_eval.py` — CLI runner: loads golden JSONL dataset, calls production retriever, outputs `retrieval-eval-v1` JSON report with `settings_snapshot` (chunk_size, embedding_model, etc.)
 - `retrieval_eval_pipeline.ipynb` — Jupyter notebook: full test pipeline with 16 visualization charts across two sections:
   - Sections 1–15: Single-experiment pipeline (per-question bar charts, aggregate dashboard, radar chart, top-K sensitivity, correlation heatmap, recall-vs-precision scatter, auto-diagnosis)
-  - Section 16: **Multi-experiment strategy comparison** (comparison table with config metadata, core metrics bar chart, context quality chart, radar overlay, recall-vs-precision trade-off, per-question sensitivity heatmap). Auto-loads all reports from `evaluation/results/` and displays `chunk_size`/`embedding_model` from each report's `settings_snapshot`.
+  - Section 16: **Multi-experiment strategy comparison** (comparison table with config metadata, core metrics bar chart, context quality chart, radar overlay, recall-vs-precision trade-off, per-question sensitivity heatmap). Auto-loads all reports from `data/processed/vcsum/results/` and displays `chunk_size`/`embedding_model` from each report's `settings_snapshot`.
   - Supports live mode (real Qdrant + embedding) and demo mode (synthetic data for offline visualization testing)
 - `retrieval_metrics/metrics.py` — Core retrieval metrics: Recall@K, Precision@K, MRR, NDCG@K, context_redundancy@K
 - `retrieval_metrics/matching.py` — Maps golden source/snippet labels to concrete chunk IDs (file_path, source, text-snippet matching)
 - `retrieval_metrics/evaluator.py` — Unified `evaluate_retrieval_case()` producing grouped `core_metrics` + `context_quality`
-- `datasets/golden_retrieval.example.jsonl` — 22 annotated question→relevant_sources examples covering 8 topic areas
+- `data/processed/vcsum/v1/references/retrieval_dev.jsonl` — 10 local Chinese evidence labels
 - Visualization dependencies: `matplotlib`, `seaborn`, `pandas`, `jupyter`, `nbconvert`
 
 **Tests** (`tests/`) — `unittest` suite with offline FastAPI endpoint and retrieval-evaluation tests. Endpoint tests use `TestClient` and mocks at Qdrant/LLM/storage boundaries. Coverage includes health/OpenAPI, document upload/list/delete, synchronous and SSE RAG contracts, conversation history APIs, configuration secret defaults, and retrieval metrics/matching/evaluation.
@@ -108,7 +108,7 @@ python -m unittest discover tests/
 **Strategy comparison workflow** (for embedding/chunking/top-k/rerank experiments):
 1. Modify `.env` (embedding_model, chunk_size, reranker_type, etc.)
 2. For embedding/chunking changes: `python scripts/clear_qdrant.py && rm -f data/ingestion_state.db` — full reset
-3. `python ingest.py --input_dir data/engineering --batch_size 64` — re-ingest (skip for rerank-only experiments)
+3. `python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 64` — re-ingest (skip for rerank-only experiments)
 4. `python evaluation/run_retrieval_eval.py --dataset ... --experiment-name <strategy-name> [--use-reranker --reranker-type ...]` — evaluate
 5. Repeat 1-4 with different configs, then open notebook → Restart & Run All → scroll to §16
 

@@ -6,8 +6,8 @@
 调用 app.rag.ingestion.ingest_pipeline.ingest_directory() 流水线。
 
 用法：
-    python ingest.py --input_dir data/engineering --batch_size 64
-    python ingest.py --input_dir data/engineering --batch_size 32 --collection_name my_collection
+    python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 64
+    python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 32 --collection_name my_collection
 
 参数：
     --input_dir      要摄取的文档目录（必填）

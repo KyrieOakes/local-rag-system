@@ -58,8 +58,6 @@
 evaluation/
 ├── README.md
 ├── run_retrieval_eval.py
-├── datasets/
-│   └── golden_retrieval.example.jsonl
 ├── results/
 │   └── <experiment-name>.json
 └── retrieval_metrics/
@@ -70,10 +68,12 @@ evaluation/
 
 ## Golden Dataset
 
+本机中文评估集由 `python scripts/prepare_vcsum.py` 生成，需要已下载的 VCSum 原始数据。下面的格式示例使用虚构内容。
+
 检索评估的关键不是写公式，而是建立可复用的标注集。数据集使用 JSONL，每行一个问题：
 
 ```json
-{"id":"q1","question":"How does the retrieval pipeline work?","relevant_sources":[{"file_path":"data/engineering/ai/search/_index.md","text":"retrieval","relevance":2}]}
+{"id":"q1","question":"试点项目如何处理超时？","relevant_sources":[{"file_path":"示例/纪要.md","text":"引入排队机制","relevance":2}]}
 ```
 
 字段说明：
@@ -100,7 +100,7 @@ conda activate localrag
 
 ```bash
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --retrieval-mode dense \
   --experiment-name recursive-800-120
@@ -110,13 +110,13 @@ Hybrid collection 建成后，应在同一索引和 golden dataset 上分别运�
 
 ```bash
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --retrieval-mode bm25 \
   --experiment-name bm25-only
 
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --retrieval-mode hybrid \
   --hybrid-fusion rrf \
@@ -130,7 +130,7 @@ python evaluation/run_retrieval_eval.py \
 
 ```bash
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --experiment-name recursive-800-120-query-processor \
   --use-query-processor
@@ -139,7 +139,7 @@ python evaluation/run_retrieval_eval.py \
 报告会写入：
 
 ```text
-evaluation/results/<experiment-name>.json
+data/processed/vcsum/results/<experiment-name>.json
 ```
 
 ## 如何评估 chunking 策略
@@ -224,9 +224,9 @@ python ingest.py --input_dir data/processed/vcsum/v1/corpus --collection_name me
 python -m scripts.verify_vcsum --live
 for mode in dense bm25 hybrid; do
   python evaluation/run_retrieval_eval.py \
-    --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl \
+    --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
     --retrieval-mode "$mode" --hybrid-fusion rrf --hybrid-prefetch-top-n 40 \
-    --top-k 5 --output-dir data/processed/vcsum/results \
+    --top-k 5 \
     --experiment-name "zh-v1-$mode-dev"
 done
 ```
