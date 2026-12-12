@@ -1,21 +1,115 @@
 """Start a loopback-only local chat demo using existing indexes and local model services."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import sys
 import time
+from urllib.error import HTTPError
+from urllib.parse import urlsplit
+from urllib.request import urlopen
+
+FRONTEND_URL = "http://127.0.0.1:5173/"
+READY = "http://127.0.0.1:8001/health/ready"
+
+
+def listening(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            return True
+    except OSError:
+        return False
+
+
+def running_app():
+    try:
+        with urlopen(FRONTEND_URL, timeout=2) as response:
+            if "Local RAG" not in response.read(8192).decode(errors="replace"):
+                return False
+        try:
+            response = urlopen(READY, timeout=8)
+        except HTTPError as exc:
+            if exc.code != 503:
+                return False
+            response = exc
+        with response:
+            dependencies = json.load(response)["dependencies"]
+        for name, label in (("llm", "Splash"), ("embedding", "LM Studio"), ("qdrant", "Qdrant")):
+            if dependencies[name]["status"] != "ok":
+                print(f"提示：请检查 {label} 服务，启动后可直接重试提问。", flush=True)
+        return True
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def open_page():
+    print(f"知识库已启动，访问 {FRONTEND_URL}", flush=True)
+    if subprocess.run(["open", FRONTEND_URL]).returncode:
+        print("浏览器未能自动打开，请点击上方地址。", flush=True)
+
+
+def start_dependencies():
+    """Wake up the user's local apps, without changing models or creating containers."""
+    from app.core.config import settings
+
+    for endpoint, port, app in (
+        (settings.llm_base_url, 8000, "Splash"),
+        (settings.embedding_base_url, 1234, "LM Studio"),
+        (settings.qdrant_url, 6333, "Docker"),
+    ):
+        address = urlsplit(endpoint)
+        if address.hostname not in {"127.0.0.1", "localhost"} or address.port != port:
+            continue
+        if listening(port):
+            continue
+        if Path(f"/Applications/{app}.app").exists():
+            print(f"正在唤起 {app}…", flush=True)
+            subprocess.run(["open", "-g", "-a", app])
+        if app == "Docker" and shutil.which("docker"):
+            deadline = time.monotonic() + 60
+            while not listening(port) and time.monotonic() < deadline:
+                try:
+                    check = subprocess.run(["docker", "info"], capture_output=True, timeout=4)
+                    if check.returncode == 0:
+                        subprocess.run(["docker", "start", "local-rag-qdrant"], timeout=20)
+                        break
+                except subprocess.TimeoutExpired:
+                    pass
+                time.sleep(1)
 
 
 def main():
     parser = argparse.ArgumentParser(description="启动中文回忆演示，按 Ctrl+C 退出。")
-    parser.add_argument("--projects", action="store_true", help="用开发集合演示模拟项目澄清")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--projects", action="store_true", help="用开发集合演示模拟项目澄清")
+    modes.add_argument("--meetings", action="store_true", help="使用完整中文会议库")
+    parser.add_argument("--open", action="store_true", help="按本机配置启动依赖，就绪后打开浏览器")
+    parser.add_argument("--check", action="store_true", help="仅检查本机服务，不启动应用")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     vite = root / "frontend/node_modules/vite/bin/vite.js"
     if not vite.is_file() or not shutil.which("node"):
         parser.error("需要 Node 和前端依赖。请在 frontend 目录运行 npm ci。")
+    if args.check:
+        os.environ["LLM_PROVIDER"] = "local"
+        from app.api.health import readiness_check
+        status = json.loads(readiness_check().body)
+        for key, name in (("llm", "Splash"), ("embedding", "LM Studio"), ("qdrant", "Qdrant")):
+            print(name, "正常" if status["dependencies"][key]["status"] == "ok" else "未就绪")
+        return 0 if status["status"] == "ready" else 1
+
+    if args.open:
+        if listening(5173) or listening(8001):
+            if not running_app():
+                parser.error("端口 5173 或 8001 已被占用，请检查已有服务。")
+            print("正在复用已经运行的知识库。如需切换数据集，请先停止原来的服务。")
+            open_page()
+            return 0
+        start_dependencies()
+        print("请保留此窗口，按 Ctrl+C 可停止本次启动的前后端。", flush=True)
     collection = "memory_eval_zh_dev_v1" if args.projects else "memory_zh_v1"
     env = dict(os.environ, QDRANT_COLLECTION=collection, LLM_PROVIDER="local",
                MEMORY_RECOVERY_ENABLED="true", ADAPTIVE_CLARIFICATION_ENABLED="true",
@@ -33,7 +127,15 @@ def main():
             ["node", str(vite), "--host", "127.0.0.1", "--port", "5173", "--strictPort"],
             env=dict(os.environ, VITE_API_BASE_URL="http://127.0.0.1:8001",
                      VITE_MEMORY_PROJECTS="true" if args.projects else "false"), cwd=root/"frontend"))
+        deadline = time.monotonic() + 90
+        pending = args.open
         while all(proc.poll() is None for proc in processes):
+            if pending and running_app():
+                open_page()
+                pending = False
+            elif pending and time.monotonic() > deadline:
+                print("等待本机服务超时，请检查上方日志。", file=sys.stderr)
+                return 1
             time.sleep(0.5)
         return next((p.returncode for p in processes if p.returncode), 0)
     except KeyboardInterrupt:

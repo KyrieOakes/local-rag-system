@@ -15,6 +15,9 @@ conda activate localrag
 # Local Splash uses 8000, LM Studio embeddings use 1234.
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 
+# Finder launcher. No arguments uses meetings, --projects uses the dev collection.
+./启动RAG.command --check
+
 # Local Chinese demo (requires existing indexes, model services and frontend dependencies)
 python -m scripts.run_memory_demo --projects
 
@@ -151,6 +154,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 
 - Phase 6: evaluation/run_recovery_eval.py runs paired A–E plus E+ on independent memory_eval_zh_dev_v1 and memory_eval_zh_test_v1 collections only. python -m evaluation.recovery_metrics scores complete local trials. Keep cases, excerpts, transcripts and per-case results under ignored data/processed/vcsum/recovery. docs/memory-recovery-evaluation.md records the frozen v1 limitations.
 
+- 启动RAG.command activates localrag and calls scripts/run_memory_demo.py --open. The macOS launcher can reuse an existing page or wake installed local apps and the existing Docker container. --check probes dependencies without starting services.
 - scripts/run_memory_demo.py starts local Vite 5173 and API 8001 with per-collection CONVERSATION_DB_PATH, ADAPTIVE_CLARIFICATION_ENABLED=true and EVIDENCE_OUTPUT_TOKENS=1536 (ordinary server default 768). Use --projects for the separate development index and simulated interface example, omit it for the 22 original meetings. No modifications to .env. Both modes use real collections.
 
 ### Infrastructure and tests
@@ -160,7 +164,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 257 Python unittest cases plus 14 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 261 Python unittest cases plus 14 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 
