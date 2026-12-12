@@ -184,6 +184,23 @@ class SessionTests(unittest.TestCase):
             with self.assertRaises(StaleChoice):
                 resume('one', '选择', fb)
 
+    def test_pointing_to_one_contrast_is_a_choice_but_a_tentative_hint_is_not(self):
+        self.start()
+        direct = resume("one", "对账那个", None)
+        self.assertEqual(direct["task"].selected_group, "b")
+        self.assertEqual(resume("one", "我选支付", None)["task"].selected_group, "a")
+        self.assertIsNone(resume("one", "那个项目今年新政策是什么", None))
+        out = service.query_rag("好像是对账那个", conversation_id="one")
+        self.assertIn("更接近「对账接口」", out.answer)
+        self.assertIsNone(self.retrieve.call_args.kwargs["group_id"])
+
+    def test_yes_only_confirms_the_latest_suggested_option(self):
+        self.start()
+        self.assertIsNone(resume("one", "对", None))
+        out = service.query_rag("好像是对账那个", conversation_id="one")
+        self.assertIn("更接近", out.answer)
+        self.assertEqual(resume("one", "对，就是这个", None)["task"].selected_group, "b")
+
     def test_hint_can_prompt_confirmation_without_selecting_a_group(self):
         self.start()
         out = service.query_rag("好像提到支付", conversation_id="one")
@@ -215,6 +232,9 @@ class SessionTests(unittest.TestCase):
         self.start()
         events = asyncio.run(self.events('two'))
         self.assertEqual(events['done']['action'], 'CLARIFY')
+        self.assertEqual(events["status"]["phase"], "scope")
+        self.assertEqual(events["status"]["metadata"]["candidate_count"], 2)
+        self.assertEqual(events["status"]["metadata"]["action"], "CLARIFY")
         self.assertEqual(events['clarification'], self.store.pending_task('two').pending.model_dump())
         self.assertEqual(events['clarification']['options'],
                          self.store.pending_task('one').pending.model_dump()['options'])

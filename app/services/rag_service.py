@@ -320,12 +320,57 @@ def _commit_recovery(outcome, cid, turn_id, question):
                          clarification=task.pending, action=outcome.actions[-1])
 
 
-def _upload_reply(reply, conversation_id, turn_id, question):
-    saved = _persist_completed_exchange(
-        conversation_id, question, reply.text, reply.sources, reply.routing, turn_id,
-    )
+def _scope_event(outcome):
+    """Report the evidence available to this turn, never a made-up score."""
+    task = outcome.task
+    action = outcome.actions[-1]
+    count = len(outcome.result.candidates)
+    clues = "、".join(task.query.known_clues[:3])
+    detail = f"已知线索“{clues}”。" if clues else ""
+    if task.pending:
+        message = "需要你确认"
+        count = len(task.pending.options)
+        detail += f"有 {count} 个候选。先确认你指的是哪一个，再回答。"
+    elif action == "CANCELLED":
+        message = "已停止查找"
+    elif action == "ANSWER":
+        message = "已核对原文"
+        if task.selected_group:
+            detail = "只在你选中的记录里查找。"
+        else:
+            detail += f"核对了 {count} 组候选，答案附有 {len(outcome.citations)} 处原文。"
+    else:
+        message = "依据不足"
+        detail += f"核对了 {count} 组候选，仍无法确认。"
+    return _status_event("scope", "completed", message, detail=detail, action=action, candidate_count=count)
+
+
+def _upload_reply(reply, conversation_id, turn_id, question, request):
+    task = request.transition
+    reading = request.task in {"summary", "question"}
+    if task and task.status == "COMPLETED" and reading and not reply.verified:
+        # Confirming a file is not confirmation of the fact being asked about.
+        task = task.model_copy(update={"status": "INSUFFICIENT"})
+    if task:
+        saved = get_conversation_store().save_exchange(
+            conversation_id=conversation_id, user_message=question, assistant_message=reply.text,
+            sources=[s.model_dump() for s in reply.sources], routing=reply.routing, turn_id=turn_id, task=task,
+        )
+        if not saved:
+            raise RuntimeError("Document choice was not persisted")
+        notify_memory_worker()
+    else:
+        saved = _persist_completed_exchange(
+            conversation_id, question, reply.text, reply.sources, reply.routing, turn_id,
+        )
+    action = "INSUFFICIENT" if request.task == "no_match" else None
+    if reading and request.scope:
+        action = "ANSWER" if reply.verified else "INSUFFICIENT"
+    if task:
+        action = "CLARIFY" if task.pending else "ANSWER" if task.status == "COMPLETED" else task.status
     return QueryResponse(question=question, answer=reply.text, sources=reply.sources,
-                         conversation_id=conversation_id, routing=reply.routing, conversation_persisted=saved)
+                         conversation_id=conversation_id, routing=reply.routing, conversation_persisted=saved,
+                         clarification=task.pending if task else None, action=action)
 
 
 def query_rag(
@@ -371,12 +416,11 @@ def _query_rag_impl(
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
 
-    if not feedback:
-        request = recent_uploads.route(
-            question, conversation_id, batch_id=upload_batch_id, allow_remote=allow_remote_upload,
-        )
-        if request:
-            return _upload_reply(recent_uploads.answer(request), conversation_id, turn_id, question)
+    request = recent_uploads.route(
+        question, conversation_id, batch_id=upload_batch_id, allow_remote=allow_remote_upload, feedback=feedback,
+    )
+    if request:
+        return _upload_reply(recent_uploads.answer(request), conversation_id, turn_id, question, request)
 
     context_start = time.perf_counter()
     memory = resolve_conversation_memory(conversation_id, history)
@@ -634,30 +678,52 @@ async def _query_rag_stream_impl(
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
 
-    if not feedback:
+    try:
         request = await asyncio.to_thread(
             recent_uploads.route, question, conversation_id, batch_id=upload_batch_id,
-            allow_remote=allow_remote_upload,
+            allow_remote=allow_remote_upload, feedback=feedback,
         )
         if request:
-            phase = "uploads" if request.task in {"list", "count", "missing"} else "reading"
-            yield _status_event(phase, "running", "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…")
+            start = time.perf_counter()
+            if request.explanation:
+                waiting = request.task == "clarify_documents"
+                scope_label = {"clarify_documents": "需要你确认", "end_selection": "已停止查找", "no_match": "没有匹配的文件"}
+                count = len(request.transition.pending.options) if waiting else len(request.scope)
+                yield _status_event("scope", "completed", scope_label.get(request.task, "已核对范围"),
+                                    elapsed_seconds=start - total_start, detail=request.explanation,
+                                    candidate_count=count, needs_confirmation=waiting)
+            phase = "reading" if request.task in {"summary", "question"} else "uploads"
+            if request.task not in {"clarify_documents", "end_selection", "no_match"}:
+                yield _status_event(phase, "running", "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…")
             async for event in _upload_events(request):
                 if isinstance(event, recent_uploads.Reply):
                     reply = event
                 else:
                     yield event
+            response = await asyncio.to_thread(_upload_reply, reply, conversation_id, turn_id, question, request)
             yield _sse_event("routing", {"routing": reply.routing, "conversation_id": conversation_id})
-            yield _status_event(phase, "completed", "已核对上传记录" if reply.routing in {"uploads", "upload_count"} else "已按文件版本核对",
-                                elapsed_seconds=time.perf_counter() - total_start)
+            if request.task not in {"clarify_documents", "end_selection", "no_match"}:
+                progress = "已核对上传记录" if phase == "uploads" else "已按文件版本核对"
+                if phase == "reading" and not reply.verified:
+                    progress = "仅提供原文摘录" if any(s.quote for s in reply.sources) else "依据不足"
+                yield _status_event(phase, "completed", progress, elapsed_seconds=time.perf_counter() - start,
+                                    action=response.action)
             for part in _iter_text_chunks(reply.text):
                 yield _sse_event("token", part)
                 await asyncio.sleep(0)
-            response = await asyncio.to_thread(_upload_reply, reply, conversation_id, turn_id, question)
+            if response.clarification:
+                yield _sse_event("clarification", response.clarification.model_dump())
             yield _sse_event("sources", [s.model_dump() for s in response.sources])
             yield _sse_event("done", dict(elapsed_ms=round(1000 * (time.perf_counter() - total_start)),
-                                          conversation_persisted=response.conversation_persisted))
+                                          conversation_persisted=response.conversation_persisted, action=response.action))
             return
+    except StaleChoice as exc:
+        yield _sse_event("error", dict(message=str(exc), phase="clarification"))
+        return
+    except Exception:
+        logger.exception("Upload scope resolution failed")
+        yield _sse_event("error", dict(message="没能确认文件范围，请刷新会话后重试。", phase="clarification"))
+        return
 
     yield _status_event(
         "memory",
@@ -809,6 +875,8 @@ async def _query_rag_stream_impl(
             yield _status_event("retrieval", "completed", status[outcome.actions[-1]],
                                 elapsed_seconds=time.perf_counter() - started,
                                 detail="按项目时间线核对，本次未调用模型" if checking else None)
+            if not checking:
+                yield _scope_event(outcome)
             for part in _iter_text_chunks(outcome.answer):
                 yield _sse_event("token", part)
                 await asyncio.sleep(0)

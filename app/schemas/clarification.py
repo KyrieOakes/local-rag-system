@@ -65,6 +65,34 @@ class Clarification(BaseModel):
     cue: str | None = None
 
 
+class DocumentOption(BaseModel):
+    """A display number is not a receipt position or a trusted document key."""
+
+    option_id: str
+    label: str
+    position: int = Field(ge=1)
+    source: str
+
+
+class DocumentClarification(BaseModel):
+    kind: Literal["documents"] = "documents"
+    session_id: str
+    revision: int
+    question: str
+    options: list[DocumentOption] = Field(min_length=1, max_length=24)
+    allow_all: bool = False
+    local_only: bool = False
+
+
+class DocumentSelection(BaseModel):
+    """Server-only snapshot. Never accept these fields in user feedback."""
+
+    batch: str
+    intent: Literal["summary", "question"]
+    fingerprint: str
+    label: str
+
+
 class Feedback(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=1, max_length=64)
@@ -79,9 +107,11 @@ class RecoveryTask(BaseModel):
     query: RecoveryQuery
     excluded_groups: list[str] = Field(default_factory=list)
     selected_group: str | None = None
+    proposed_option: str | None = None  # A hint is unconfirmed until the next turn.
     clarification_count: int = Field(default=0, ge=0, le=2)
     extra_searches: int = Field(default=0, ge=0, le=1)
-    pending: Clarification | None = None
+    pending: Clarification | DocumentClarification | None = None
+    document_selection: DocumentSelection | None = None
     # Server-only, persisted atomically with the pending turn. Never a user filter.
     alternative: Clarification | None = None
     status: Literal["SEARCHING", "REFINING", "WAITING_FOR_USER", "COMPLETED",

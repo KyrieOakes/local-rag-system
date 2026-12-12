@@ -3,6 +3,7 @@ import re
 
 from app.core.config import settings
 from app.rag.candidate_aggregator import RANK_CONSTANT
+from app.rag.clarification import choice_term
 from app.rag.clarification_store import StaleChoice
 from app.rag.conversation_store import get_conversation_store
 from app.rag.ingestion.checksum_store import active_versions
@@ -31,6 +32,9 @@ def interpret(task: RecoveryTask, text: str, feedback: Feedback | None):
             raise StaleChoice()
         return feedback.option_id
     text = text.strip().rstrip("。！!，")
+    if (task.proposed_option and text in {"对", "是", "是的", "没错", "就这个", "对，就是这个", "就是这个", "按这个查"}
+            and any(o.option_id == task.proposed_option for o in pending.options)):
+        return task.proposed_option
     ordinal = re.fullmatch(r"(?:我选|就选|选|就是|是)?第?([一二三两123])(?:个|项|条|场)?(?:吧|那个)?", text)
     if ordinal:
         n = ordinal[1]
@@ -46,6 +50,13 @@ def interpret(task: RecoveryTask, text: str, feedback: Feedback | None):
             return opt.option_id
     if re.search(r"换个话题|另外|新问题|换个问题|[?？]|怎么|什么|请问|帮我|介绍|总结|比较", text):
         return None
+    term = choice_term(text)
+    matches = [opt for opt in pending.options if term and term in opt.label.casefold()]
+    if len(matches) == 1:
+        definite = re.search(r"^(?:我指的是|我说的是|我选|选|就选|就是)|那(?:一?个|次|场|项|种)(?:吧|了)?$", text)
+        if definite and not re.search(r"好像|应该|似乎|可能|不确定|大概|貌似|记不清", text):
+            return matches[0].option_id
+        return "hint"
     if re.match(r"好像|似乎|应该|可能|还|貌似|我记得|记得|提到|大概|当时|有个|跟|关于|是", text):
         return "hint"
     return None
@@ -53,7 +64,7 @@ def interpret(task: RecoveryTask, text: str, feedback: Feedback | None):
 
 def resume(cid, question, feedback):
     task = get_conversation_store().pending_task(cid) if enabled() else None
-    if not task:
+    if not task or task.document_selection:
         if feedback:
             raise StaleChoice()
         return None

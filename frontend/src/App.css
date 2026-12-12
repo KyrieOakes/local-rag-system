@@ -457,7 +457,7 @@ textarea {
 }
 .progress li {
   display: grid;
-  grid-template-columns: 66px minmax(0,1fr) auto;
+  grid-template-columns: 6.25em minmax(0,1fr) auto;
   gap: 8px;
   padding: 6px 0;
   overflow-wrap: anywhere;
@@ -558,6 +558,20 @@ textarea {
 .clarify button:disabled { opacity: .55; }
 .clarify-actions .swap-cue { background: var(--tint); color: var(--blue); font-weight: 550; }
 .clarify p { color: var(--muted); font-size: 13px; }
+.choose-docs { gap: 14px; max-width: 39rem; }
+.doc-options {
+  border: 1px solid var(--edge);
+  background: var(--solid);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 0 4px;
+  overflow: auto;
+  max-height: min(42dvh, 22rem);
+}
+.doc-options .clarify-option { border: 0; background: transparent; box-shadow: none; }
+.doc-options .clarify-option + .clarify-option { border-top: 1px solid var(--edge); border-radius: 0; }
+.doc-options .clarify-option button { margin: 4px 0; padding: 10px 14px; min-height: 46px; border-radius: 14px; }
+.choose-docs p { line-height: 1.65; margin: 0; text-wrap: pretty; }
 .notice {
   margin: 0 auto 10px;
   padding: 4px 7px 4px 16px;

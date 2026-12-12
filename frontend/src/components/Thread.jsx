@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
 import { clarificationPrompt } from "../presentation";
 import { readingPages, statementGroups } from "../clarification";
-import { uploadParagraphs, visibleUploadText } from "../uploadChat";
+import { uploadParagraphs, uploadSubject, visibleUploadText } from "../uploadChat";
 import UploadLinks from "./UploadLinks";
 import ClarificationCard from "./ClarificationCard";
 import CopyButton from "./CopyButton";
@@ -19,14 +19,14 @@ function elapsed(ms) {
   return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} 秒`;
 }
 
-function Progress({ message }) {
+function Progress({ message, active }) {
   const { progressSteps: steps, routing, streaming, stopped } = message;
   if (!steps.length && !routing && !stopped && !streaming) return null;
   const warning = steps.find(s => s.state === "warning" || s.state === "error");
   const current = steps.at(-1);
   const label = {
     rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复", uploads: "已查阅上传记录",
-    upload_count: "已核对上传数量", upload_summary: "已阅读上传文档", upload_question: "已查阅上传文档",
+    upload_count: "已核对上传数量", upload_clarify: "已询问范围", upload_end: "已停止查找", upload_summary: "已阅读上传文档", upload_question: "已查阅上传文档",
   };
   const checked = steps.some(step => step.metadata?.intent === "project_lookup");
   const { completed_files: done, total_files: total } = current?.metadata || {};
@@ -34,6 +34,8 @@ function Progress({ message }) {
   const summary = stopped ? "已停止" : warning ? progressText(warning)
     : message.clarification?.cue ? "已对照候选原文"
     : streaming ? progress || (current ? phaseLabel(current.phase) + "中…" : "正在处理…")
+    : active ? "等待确认范围"
+    : current?.phase === "reading" && current.metadata?.action === "INSUFFICIENT" ? current.message
     : checked ? "已查阅项目记录" : label[routing] || "处理过程";
   const duration = elapsed(pipelineElapsedMs(steps) ?? message.elapsed);
   if (!steps.length) return <small role="status">{summary}</small>;
@@ -83,12 +85,13 @@ function Answer({ message, active, latest, busy, onSelect, onSummary }) {
     <article className="answer">
       <header><img src="/orb.svg" alt="" width="30" height="30" className={streaming ? "thinking" : ""}/>
         <strong>Local RAG</strong>
-        <Progress message={message}/>
+        <Progress message={message} active={active}/>
       </header>
       {digest ? <div className="prose upload-digest">
         {digest.map(({ text, page, position, source }, index) =>
           <p key={index} className={position ? "upload-finding" : text === "验证与取舍" ? "digest-section" : "verbatim"}>
-            {text}
+            {position && message.routing === "upload_summary"
+              ? <span><strong className="digest-title">{uploadSubject(source)}</strong>{text}</span> : text}
             {position && <button className="statement-source" type="button" aria-haspopup="dialog"
               title={source} aria-label={`查看第 ${position} 份的原文 ${source}`} onClick={() => setPage(page)}>
               <Icon name="book" size={13}/>原文 {position}

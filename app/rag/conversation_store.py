@@ -89,8 +89,8 @@ def _history_hint(task_json: str | None, sources_json: str | None) -> dict:
         if task.collection != settings.qdrant_collection:
             return {}
         if task.pending:
-            if (task.status == "WAITING_FOR_USER" and settings.memory_recovery_enabled
-                    and settings.adaptive_clarification_enabled):
+            if (task.status == "WAITING_FOR_USER" and (task.document_selection or (
+                    settings.memory_recovery_enabled and settings.adaptive_clarification_enabled))):
                 return {"awaiting_choice": True}
             return {}
         if task.status not in {"COMPLETED", "INSUFFICIENT"} or not sources_json:
@@ -328,7 +328,8 @@ class ConversationStore:
                 {
                     **({"clarification": task.pending.model_dump()} if (
                         task and assistant_id == m["id"] and task.collection == settings.qdrant_collection
-                        and settings.adaptive_clarification_enabled and settings.memory_recovery_enabled
+                        and (task.document_selection or (
+                            settings.adaptive_clarification_enabled and settings.memory_recovery_enabled))
                     ) else {}),
                     "role": m["role"],
                     "content": m["content"],

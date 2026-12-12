@@ -9,7 +9,7 @@ import Sidebar, { HistorySearch } from "./components/Sidebar";
 import { Library } from "./components/Library";
 import Upload from "./components/Upload";
 import { collectDroppedEntries } from "./folderUpload";
-import { previousUpload, uploadContext } from "./uploadChat";
+import { choiceContext, previousUpload, uploadContext } from "./uploadChat";
 import Settings from "./components/Settings";
 import { Composer } from "./components/Composer";
 import Thread from "./components/Thread";
@@ -214,7 +214,8 @@ export default function App() {
   const upload = uploadContext(input, freshBatch, previousUpload(chat.messages), remote);
 
   function summarize(batchId, position) {
-    const question = position ? `请总结这批上传的第 ${position} 份文件。` : "我刚才上传了什么？帮我总结一下。";
+    const selection = Array.isArray(position) ? position.map(i => `第 ${i} 份`).join("、") : `第 ${position} 份`;
+    const question = position ? `请总结这批上传的${selection}文件。` : "我刚才上传了什么？帮我总结一下。";
     if (chat.send(question, undefined, false, { batchId, allowRemote: remote })) {
       setInitialDrop(null);
       setFreshBatch(null);
@@ -223,7 +224,8 @@ export default function App() {
   }
 
   function send(text = input, feedback) {
-    if (!chat.send(text, feedback, force, !feedback && text === input ? upload : undefined)) return;
+    const context = feedback ? choiceContext(chat.pending?.clarification, feedback, remote) : text === input ? upload : undefined;
+    if (!chat.send(text, feedback, force, context)) return;
     setFreshBatch(null);
     if (!feedback) setInput("");
     if (!mobile) requestAnimationFrame(() => inputRef.current?.focus());

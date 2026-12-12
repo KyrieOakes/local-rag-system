@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { uploadFiles, uploadContext, visibleUploadText, previousUpload, uploadParagraphs } from "../src/uploadChat.js";
+import { choiceContext, uploadSubject, uploadFiles, uploadContext, visibleUploadText, previousUpload, uploadParagraphs } from "../src/uploadChat.js";
 import { readingPages } from "../src/clarification.js";
 import { phaseLabel } from "../src/streamPresentation.js";
 
@@ -111,4 +111,58 @@ test("local opt-out covers keywords and sources without hiding genuine content q
   for (const text of ["是不是不用重传？", "为什么刚上传的会重名？", "我上传的记录里说了什么？", "那如果是文件呢"]) {
     assert.equal(uploadContext(text, null, prior, true).allowRemote, true);
   }
+});
+
+test("a spoken document set on a fresh page gets a pre-send disclosure without granting unrelated reads", () => {
+  for (const q of [
+    "我最近这几个开发日志都呈现了，就是我有点忘了我开发日志都大概都写了些什么东西，你列举一下。",
+    "列一下最近的 Dev Logs 都讲了啥", "那几篇研发日志分别写了什么",
+    "我记得之前写过一篇关于上传的开发日志，主要写了什么来着？", "之前那篇关于性能的笔记讲了什么？",
+    "帮我捋一下最近几份周报", "最近这几个文档分别写了啥",
+  ]) {
+    assert.equal(uploadContext(q, null, null, true).allowRemote, true, q);
+    assert.equal(uploadContext(q, null, null, false).allowRemote, false, q);
+    assert.equal(uploadContext("只在本地，" + q, null, null, true).allowRemote, false, q);
+  }
+  for (const text of ["最近我开了什么会", "帮我写几份周报", "如何开发日志系统", "这几个项目的进展呢",
+    "我之前的问题是什么", "总结一下我们刚才的对话", "最近几部电影讲了什么"]) {
+    assert.deepEqual(uploadContext(text, null, null, true), {}, text);
+  }
+  for (const text of ["最近上传了多少篇开发日志", "最近这几篇日志只列文件名", "我最近的周报有几份"]) {
+    assert.ok(!uploadContext(text, null, null, true).allowRemote, text);
+  }
+});
+
+test("choosing a document only authorizes a current, explicit reading action", () => {
+  const task = { kind: "documents", session_id: "local", revision: 3, allow_all: true, options: [{ option_id: "1" }] };
+  const select = { session_id: "local", revision: 3, option_id: "1" };
+  assert.equal(choiceContext(task, select, true).allowRemote, true);
+  assert.equal(choiceContext(task, select, false).allowRemote, false);
+  assert.equal(choiceContext({ ...task, local_only: true }, select, true).allowRemote, false);
+  assert.equal(choiceContext(task, { ...select, option_id: "all" }, true).allowRemote, true);
+  assert.equal(choiceContext(task, { ...select, revision: 2 }, true), undefined);
+  assert.equal(choiceContext({ ...task, kind: "meeting" }, select, true), undefined);
+  for (const option_id of ["cancel", "none", "unsure", "9"]) {
+    assert.equal(choiceContext(task, { ...select, option_id }, true).allowRemote, false);
+  }
+});
+
+test("typed responses to a file clarification follow the saved question, not a new upload", () => {
+  const pending = { role: "assistant", routing: "upload_clarify", clarification: { kind: "documents" } };
+  for (const text of ["第二个", "就这几个呢", "全部都看", "跟付款有关的那个"]) {
+    assert.deepEqual(uploadContext(text, "new", pending, true), { batchId: undefined, allowRemote: true });
+  }
+  assert.equal(uploadContext("都不是", null, pending, true).allowRemote, false);
+  pending.clarification.local_only = true;
+  assert.equal(uploadContext("第二个", null, pending, true).allowRemote, false);
+  assert.equal(previousUpload([pending, { role: "user", content: "结束" },
+    { role: "assistant", routing: "upload_end" }]), null);
+  assert.equal(phaseLabel("scope"), "确认资料范围");
+});
+
+test("per-document headings keep the useful part of each filename", () => {
+  assert.equal(uploadSubject("文件夹/DevLog-2026-08-09-收银改进.md"), "收银改进");
+  assert.equal(uploadSubject("文件夹/开发日志-2026-08-09-技术评审.md"), "技术评审");
+  assert.equal(uploadSubject("店铺/周报.补充版.pdf"), "周报.补充版");
+  assert.equal(uploadSubject("某厂/2026-03-20.txt"), "2026-03-20");
 });

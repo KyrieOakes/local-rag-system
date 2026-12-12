@@ -22,6 +22,7 @@ export function previousUpload(messages) {
   for (let i = messages.length - 1; i >= 0 && i >= messages.length - 5; i -= 2) {
     const reply = messages[i];
     if (reply?.role !== "assistant" || reply.failed || reply.streaming) break;
+    if (reply.routing === "upload_end") break;
     if (reply.routing?.startsWith("upload")) return reply;
     const prompt = compact(messages[i - 1]?.content || "");
     if (reply.routing !== "rag" || prompt.length > 100 || !(
@@ -29,6 +30,28 @@ export function previousUpload(messages) {
     )) break;
   }
   return null;
+}
+
+// This hint only controls the cloud notice. The API resolves document scope
+// against the local upload registry before it is allowed to read any text.
+function documentRequest(input) {
+  if (/帮我(?:新建|生成|写)|写几篇|写几份|怎么写|如何写|如何开发|日志(?:系统|平台|分析|采集|监控|服务|打印|输出|级别|框架|检索)|什么是|帮忙写|昨天|前天|上周|上个月|去年/.test(input)) return false;
+  const kind = /日志|开发记录|研发记录|开发日记|dev[-_]?logs?|changelog|纪要|会议记录|会议摘要|笔记|notes|周报|周总结|周工作总结|weekly|日报|daily|月报|monthly|报告|report|简报|复盘|需求文档|需求说明|prd|文件(?!夹)|文档|材料|资料|文章/i;
+  const recall = /最近|刚才|刚刚|最新|之前|先前|上次|前几|近几|好像|以前|前面|我[的写记有做开]|[这那][些批几份篇个]|几[个份篇本]|[一两二三四五六七八九十\d][份篇本]|逐[份篇个]|分别|各自|都写/;
+  return kind.test(input) && recall.test(input);
+}
+
+export function choiceContext(task, feedback, remote) {
+  if (task?.kind !== "documents" || !feedback || task.session_id !== feedback.session_id ||
+      task.revision !== feedback.revision) return undefined;
+  const read = task.options.some(option => option.option_id === feedback.option_id) ||
+    (feedback.option_id === "all" && task.allow_all);
+  return { allowRemote: Boolean(read && remote && !task.local_only) };
+}
+
+export function uploadSubject(source) {
+  const name = (source || "").split("/").at(-1).replace(/\.[^.]+$/, "");
+  return name.replace(/^(?:dev[\s_-]*log|开发日志)?[\s_-]*\d{4}[-.年]\d{1,2}[-.月]\d{1,2}日?[\s_-]*/i, "").trim() || name;
 }
 
 export function uploadContext(text, fresh, previous, remote) {
@@ -40,14 +63,19 @@ export function uploadContext(text, fresh, previous, remote) {
   // before the server resolves it, even without the words 上传 or 总结.
   if (unrelated.test(input)) return {};
   const follow = (fresh || prior) && input.length <= 120;
-  if (!explicit && !follow) return {};
+  const document = documentRequest(input);
+  if (!explicit && !follow && !document) return {};
+  const metadata = document && /只(?:列|说|要|看).{0,4}(?:标题|文件名|名字)|多少[份个篇本]|(?:有|一共|上传了|写了)几[篇份个本]|数量/.test(input)
+    && !/分别|各自|写了些|概括|归纳|总结|主要内容/.test(input);
   const listing = /(?:上传|导入|传)(?:过|了|的是|的文件是)?(?:个|些|什么)?(?:啥|什么|几个|几份|多少|哪些|哪几|文件名|成功)/.test(input)
     && !summarize.test(input) && !topic.test(input) && !/为什么|怎么|为啥|如何|怎么回事/.test(input);
-  const count = onlyCount.test(input) || (confirmSet.test(input) && !fresh && prior && previous.routing !== "uploads");
+  const choosing = previous?.clarification?.kind === "documents";
+  const count = onlyCount.test(input) || (confirmSet.test(input) && !fresh && prior && !choosing && previous.routing !== "uploads");
   const noRead = /(?:不要|不必|不用|不需要|先别|别|无需)(?:帮我|你|再)?(?:总结|概括|解读|摘要|分析|回答|读)|只在本地|仅本地|别发.{0,4}云|不要.{0,4}云|不要外发|不传.{0,3}云|不发.{0,4}云|换个话题|全库搜索/.test(input);
   return {
-    batchId: !explicit && fresh ? fresh : undefined,
-    allowRemote: Boolean(remote && !listing && !count && !noRead),
+    batchId: !explicit && !choosing && fresh ? fresh : undefined,
+    allowRemote: Boolean(remote && !listing && !count && !noRead && !metadata &&
+      !previous?.clarification?.local_only && !/^(?:取消|结束|都不是|都不对|记不清了?)$/.test(input)),
   };
 }
 

@@ -15,6 +15,8 @@ export default function UploadLinks({ message, busy, onSummary }) {
   const list = message.routing === "uploads";
   const canRead = onSummary && (list || docs.length > 1);
   const multi = docs.length > 1;
+  const subset = message.sources.find(source => source.upload_scope)?.upload_scope;
+  const selection = subset ? docs.map(doc => doc.upload_position) : undefined;
   const buttons = docs.map(doc => <div className="upload-ref" key={doc.document_id}>
     <button aria-label={"打开原件 " + doc.source} onClick={() => setPreview(doc)} aria-haspopup="dialog">
       <Icon name="file" size={17}/><span>{multi ? doc.upload_position + ". " + doc.source + (doc.upload_unchanged ? "（已复用）" : "") : "打开原件"}</span>
@@ -35,8 +37,8 @@ export default function UploadLinks({ message, busy, onSummary }) {
         {notice}
       </details> : <>
         {multi ? rows : buttons}
-        {canRead && multi && <button className="read-batch" disabled={busy} onClick={() => onSummary(docs[0].upload_batch_id)}>
-          <Icon name="spark" size={15}/>总结整批文件
+        {canRead && multi && <button className="read-batch" disabled={busy} onClick={() => onSummary(docs[0].upload_batch_id, selection)}>
+          <Icon name="spark" size={15}/>{selection ? `总结这 ${selection.length} 份` : "总结整批文件"}
         </button>}
         {notice}
       </>}

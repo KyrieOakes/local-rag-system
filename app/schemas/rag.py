@@ -10,7 +10,7 @@ RAG 查询的请求/响应 Pydantic 模型。
 
 from pydantic import BaseModel, Field
 
-from app.schemas.clarification import RecoveryResult, Clarification, Feedback
+from app.schemas.clarification import RecoveryResult, Clarification, DocumentClarification, Feedback
 
 
 class Message(BaseModel):
@@ -46,6 +46,8 @@ class QueryRequest(BaseModel):
 
 
 class SourceChunk(BaseModel):
+    # One copy on the first source, so a compact list or a count can restore a subset.
+    upload_scope: list[int] | None = Field(default=None, exclude_if=lambda value: value is None)
     upload_has_more: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     upload_batch_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     upload_unchanged: bool | None = Field(default=None, exclude_if=lambda value: value is None)
@@ -71,8 +73,8 @@ class QueryResponse(BaseModel):
     answer: str
     sources: list[SourceChunk]
     conversation_id: str
-    routing: str  # rag, direct, greeting, uploads, upload_count, upload_summary or upload_question
+    routing: str  # rag, direct, greeting, uploads, upload_count/summary/question/clarify/end
     conversation_persisted: bool = True
-    clarification: Clarification | None = Field(default=None, exclude_if=lambda value: value is None)
+    clarification: Clarification | DocumentClarification | None = Field(default=None, exclude_if=lambda value: value is None)
     action: str | None = Field(default=None, exclude_if=lambda value: value is None)
     recovery: RecoveryResult | None = Field(default=None, exclude_if=lambda value: value is None)

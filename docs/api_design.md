@@ -296,6 +296,8 @@ X-Content-Type-Options: nosniff
 | `upload_count` | 本机核对整批数量，含失败、待完成、不可用提示，不读取正文 |
 | `upload_summary` | 按上传顺序分组，每轮最多解读 24 个可用版本，长文标明取样 |
 | `upload_question` | 基于指定批次、编号或核实过的线索回答。文件名有多个匹配时先选编号 |
+| `upload_clarify` | 等待确认候选文件。只返回标题等元数据，`sources` 为空 |
+| `upload_end` | 取消、超过确认次数或没有匹配的文件 |
 
 `sources[].score` 是当前 dense、BM25、RRF/DBSF 或 Rerank 策略的最终排序分数，不保证跨策略同量纲。客户端只应在相同策略与配置内比较，不应使用一个固定阈值解释所有分数。
 
@@ -353,6 +355,50 @@ X-Content-Type-Options: nosniff
 - `sources[].upload_has_more` 为 `true` 表示还有下一页。只含上传信息、`content` 为空的条目用于保持选择范围，不能当作支持结论的引文。整批摘要在文本末尾附文件清单，页面以可展开列表呈现。
 - 批量解读在 `status` 事件的 `metadata.completed_files` 和 `metadata.total_files` 中报告处理进度。处理完成的文件也可能缺少依据，进度不代表已成功生成同等数量的答案。
 - 核对数量不需要云端。模糊追问在本轮允许时可能用到问题和候选文件名。模型只能提出当前有效范围内的编号。读取原文后先逐项核对引文、数值和限定条件，再将通过核对的要点归纳。未通过的草稿不作为 `token` 流出。
+
+#### 按资料类型缩小范围
+
+用户可以直接说“最近几篇开发日志都写了些什么”。系统在当前集合的最近上传批次中识别 `DevLog` 等名称，按上传顺序概括各个匹配的有效版本。名称和主题筛选限定本次处理范围，文件名本身不能证明正文结论。第一项来源的 `upload_scope` 记录范围内的原始上传编号。换话题、明确重选批次或版本失效后不再沿用。
+
+如果用户只想找一篇，且标题线索指向两篇，返回文件选择卡片。下例是虚构资料。
+
+```json
+{"question":"那篇讲上传的开发日志写了啥？","conversation_id":"recall"}
+```
+
+响应摘录
+
+```json
+{
+  "action": "CLARIFY",
+  "routing": "upload_clarify",
+  "sources": [],
+  "clarification": {
+    "kind": "documents",
+    "session_id": "doc1",
+    "revision": 1,
+    "question": "最近这批里有 2 份和“上传”相关的开发日志。你指的是哪一份？",
+    "allow_all": true,
+    "local_only": false,
+    "options": [
+      {"option_id":"1","position":2,"label":"批量导入","source":"DevLog-2026-08-09-批量导入.md"},
+      {"option_id":"2","position":3,"label":"上传问答","source":"DevLog-2026-08-09-上传问答.md"}
+    ]
+  }
+}
+```
+
+选择第二项。本轮允许云端解读时才传 `allow_remote_upload: true`。
+
+```json
+{"question":"第二个","conversation_id":"recall","allow_remote_upload":true,"feedback":{"session_id":"doc1","revision":1,"option_id":"2"}}
+```
+
+- `option_id` 仅在当前卡片上有效。这里第二项对应 `upload_position=3`。前端也可以只发送原会话和“第二个”或补充线索。服务端重新核验集合、批次、选项和版本。旧卡片、跨会话或文件被替换时，同步接口返回 409，流式返回 `phase=clarification` 的 `error` 事件。
+- `all` 限 `allow_all=true` 时选择卡片上全部候选。`none` 和 `cancel` 结束查找。试探性线索可以缩小范围，最多追问两轮。超过 24 个待选项时先显示清单，提示补主题或原上传编号。
+- `local_only=true` 表示坚持本地处理。云端授权按本轮判断，首次提问时的许可不会自动授权下一次解读。核对数量、仅列标题和确认前的文件筛选无需读取正文。
+- 确认范围后，有核验过的回答才返回 `ANSWER`。缺少证据、只有原文预览或超过追问上限时返回 `INSUFFICIENT`。取消时返回 `CANCELLED`。多文件中有些未能核实时，应结合逐项提示和实际引文判断覆盖面。
+- `status` 的 `scope` 步骤给出本次判断的 `detail` 和 `metadata.candidate_count`。文件确认另含 `metadata.needs_confirmation`。有待选项时不进入 `reading`。确认卡片由 `clarification` 事件传递，最终动作在 `done.action`。
 
 ### `POST /rag/query/stream`
 
@@ -440,7 +486,7 @@ data: {}
 同题对话可通过两个可选字段区分。缺少有效依据时省略字段，旧客户端可以继续展示标题。
 
 - `last_source_group` 是最后一条回复所有已存引文共同指向的项目名或会议名。仅用于辨认历史。最近一轮换了话题、引用分属多组或只来自单独文件时均不补写。旧版本材料能否打开仍由原文接口判断。
-- `awaiting_choice` 仅在最后一轮有当前集合的待选任务且已启用主动澄清时返回 `true`，此时不展示任何候选名。
+- `awaiting_choice` 在当前集合最后一轮有待确认的文件，或已启用主动澄清且有待选会议、项目时返回 `true`。会话列表不展示候选名。
 - 只读 SQLite。按会话与最后一条消息限定任务，任务或来源元数据过大、不可解码时忽略相应提示。列表不返回原话、选项、文件路径、全文或任务对象。未添加新的全文搜索端点。
 
 ### `GET /conversations/{id}`
@@ -513,7 +559,7 @@ data: {}
 
 ## 模糊回忆与主动澄清
 
-设置 `MEMORY_RECOVERY_ENABLED=true` 和 `ADAPTIVE_CLARIFICATION_ENABLED=true`，重启后端。第二个开关默认关闭。普通问答沿用原协议，比较和概括继续走原路由。
+设置 `MEMORY_RECOVERY_ENABLED=true` 和 `ADAPTIVE_CLARIFICATION_ENABLED=true`，重启后端。第二个开关默认关闭。普通问答沿用原协议，比较和概括继续走原路由。 文件选择卡片独立于这两个开关。会议与项目的单一对象回忆会在作答前比较候选的明确线索、排除条件和可核实的原文差别。多个候选同样符合时优先询问，已说明具体对象时直接核查。展开 `scope` 可看到候选数和本次决定，分数仅作排序。
 
 ### 选择上一轮的候选
 

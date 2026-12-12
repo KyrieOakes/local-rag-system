@@ -64,3 +64,5 @@
 
 .upload-manifest .upload-file-list { max-height: 52dvh; }
 .upload-digest .digest-section { margin-top: 1em; font-weight: 600; font-size: .94em; }
+
+.upload-finding .digest-title { display: block; line-height: 1.5; margin: .12em 0 .18em; font-size: .96em; font-weight: 600; }

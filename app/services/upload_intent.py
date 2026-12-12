@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.rag.conversation_store import get_conversation_store
+from app.schemas.clarification import RecoveryTask
 from app.services.upload_receipts import receipt
 from app.services.workspace import reading
 
@@ -34,6 +35,10 @@ class Request:
     allow_remote: bool = False
     after: int = 0
     style: str = ""
+    # A scoped read remembers its exact receipt positions across count and paging.
+    scope: tuple[int, ...] = ()
+    explanation: str = ""
+    transition: RecoveryTask | None = None
 
 
 def _number(token):
@@ -245,9 +250,11 @@ def _semantic(question, batch, positions, allow_remote, prior, *, anchored=False
     task = raw.get("action")
     if task == "other" and not anchored:
         return None
-    if task in ("clarify", "other") and (anchored or _TOPIC_CUE.search(text)):
-        # The title might not mention the topic. Check the scoped documents
-        # for relevant evidence, rather than making the user pick blindly.
+    if task == "clarify":
+        # Do not turn an explicit request for clarification into permission
+        # to read every file. The receipt resolver builds trusted options.
+        return Request("choose_scope", question, batch, positions, allow_remote)
+    if task == "other" and anchored:
         return Request("question", question, batch, positions, allow_remote)
     chosen = raw.get("positions", [])
     if (task not in ("summary", "question", "count", "list") or not isinstance(chosen, list)
@@ -328,6 +335,7 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
     last_task = prior_question = ""
     prior = []
     prior_positions = ()
+    scope = ()
     after = 0
     if not explicit and not batch_id:
         try:
@@ -343,6 +351,8 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
             return Request("missing", question)
         batch_id = batches.pop()
         prior_positions = tuple(dict.fromkeys(s["upload_position"] for s in prior if s.get("upload_position")))
+        if not re.search(r"整批上传|这批上传|这次上传|所有上传|整批文件", text):
+            scope = tuple(prior[0].get("upload_scope") or ())
         paged = any(s.get("upload_has_more") for s in prior)
         if more and paged and prior_positions:
             after = max(prior_positions)
@@ -350,6 +360,8 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
               and not re.search(r"最后一份|其他|其余|另一份|剩下|另一个|那篇|那个.{1,12}的", text)
               and (last_task not in {"uploads", "upload_count"} or len(prior_positions) == 1)):
             positions = tuple(sorted(prior_positions))
+    if scope and not selected and not named and "最后一份" not in text:
+        positions = scope
     if style and not _NEGATIVE.search(text):
         # A request to shorten a recommendation is about the one cited
         # example. Keep other receipt positions out of this new model call.
@@ -358,19 +370,20 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
             cited = {s["upload_position"] for s in prior if s.get("quote") and s.get("upload_position")}
             if len(cited) == 1:
                 positions = tuple(cited)
-        return Request("question", question, batch_id, positions, allow_remote, style=style)
+        return Request("question", question, batch_id, positions, allow_remote, style=style, scope=scope)
     if not (confirm or count or more or restate or named or selected or _NEGATIVE.search(text)):
         if last_task == "upload_question":
             pivot = _pivot_question(text, _compact(prior_question), prior)
             if pivot:
-                return Request("question", pivot, batch_id, positions, allow_remote)
+                return Request("question", pivot, batch_id, positions, allow_remote, scope=scope)
         if _SAME_NAME.search(text) and (not explicit or not listing or detail):
-            return Request("question", question, batch_id, positions, allow_remote)
+            return Request("question", question, batch_id, positions, allow_remote, scope=scope)
     specific = (focus and _NARROW.search(text) and not _OVERVIEW.search(text)
                 and not (selected or named or more or restate or count or confirm))
     if (uncertain or specific) and not _NEGATIVE.search(text):
-        return _semantic(question, batch_id, positions, allow_remote, prior,
+        result = _semantic(question, batch_id, positions, allow_remote, prior,
                          anchored=bool(specific or scoped or explicit or _LOCAL_ONLY.search(text)))
+        return replace(result, scope=scope) if result and scope else result
     if not positions and re.search(r"另一份|其他文件|其余文件", text) and not (more or count):
         positions = (-1,)
     if "最后一份" in text and not positions:
@@ -383,10 +396,10 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
                    and not _NEGATIVE.search(prior_question) and not _FILE.search(prior_question)
                    and not _positions(_compact(prior_question)))
         if not (confirm and (pending or not last_task)):
-            return Request("count", question, batch_id)
+            return Request("count", question, batch_id, scope=scope)
         summary = True
     if more and not after and last_task in {"upload_summary", "upload_question"}:
-        return Request("count", question, batch_id)
+        return Request("count", question, batch_id, scope=scope)
     if (more or restate) and last_task == "upload_question" and prior_question:
         question = prior_question
         detail = True
@@ -396,4 +409,4 @@ def route(question, cid, *, batch_id=None, allow_remote=False):
             task = "question"
         elif summary or more or restate or (positions and not listing):
             task = "summary"
-    return Request(task, question, batch_id, positions, allow_remote, after)
+    return Request(task, question, batch_id, positions, allow_remote, after, scope=scope)

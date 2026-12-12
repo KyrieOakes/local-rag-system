@@ -7,8 +7,10 @@ from dataclasses import dataclass
 from functools import partial
 
 from app.services.upload_intent import (
-    MAX_READ, broad_question, focus_terms, reading_question, relevant_subject, route as route,
+    MAX_READ, broad_question, focus_terms, reading_question, relevant_subject,
 )
+from app.rag.clarification_store import StaleChoice
+from app.services.document_recall import route as route
 from app.schemas.rag import SourceChunk
 from app.services.document_reader import DocumentReadError, read_document
 from app.services.upload_digest import Note, collect, synthesize
@@ -25,6 +27,7 @@ class Reply:
     text: str
     sources: list[SourceChunk]
     routing: str = "uploads"
+    verified: bool = False  # Metadata and fallback excerpts alone are not a checked answer.
 
 
 def _ref(batch, doc, quote="", content=""):
@@ -47,14 +50,15 @@ def _notice(data):
     return ("（" + "，".join(notes) + "）") if notes else ""
 
 
-def _listing(data, docs, intro=""):
+def _listing(data, docs, intro="", *, scoped=False):
     lines = [intro] if intro else []
     shown = docs[:MAX_LIST]
     if len(docs) == 1:
         suffix = "，内容和已有版本相同，已直接复用" if docs[0]["unchanged"] else ""
-        lines.append(f'这次上传的是《{docs[0]["source"]}》{suffix}。')
+        prefix = "匹配到" if scoped else "这次上传的是"
+        lines.append(f'{prefix}《{docs[0]["source"]}》{suffix}。')
     elif docs:
-        lines.append(f"这批上传中有 {len(docs)} 份可用文档。")
+        lines.append(f"找到 {len(docs)} 份符合条件的文件。" if scoped else f"这批上传中有 {len(docs)} 份可用文档。")
         lines.extend(f'{d["position"]}. {d["source"]}' + ("（已复用）" if d["unchanged"] else "") for d in shown)
         if len(shown) < len(docs):
             lines.append(f"这里只列出前 {MAX_LIST} 份，其余文件可在「我的文档」中查看。")
@@ -63,17 +67,45 @@ def _listing(data, docs, intro=""):
     return Reply("\n".join(lines), [_ref(data["batch_id"], d) for d in shown])
 
 
+_SKIP_LINE = re.compile(
+    r"^\s*(?:[#|>!<\x60\[]|https?://|[-*]?\s*(?:日期|标签|时间戳|作者|来源)(?:\s|[:：])|"
+    r"\d{4}[-./年]\d{1,2}[-./月]\d{1,2}日?(?:\s|[·#]|$))"
+)
+
+
+def _preview_sentence(text):
+    """A labelled fallback must be a complete, contiguous body excerpt."""
+    candidates = []
+    in_code = False
+    for line in text[:12000].splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            in_code = not in_code
+        if in_code or _SKIP_LINE.search(line):
+            continue
+        line = line.strip().lstrip("-* ").strip()
+        for sentence in re.split(r"(?<=[。！？])", line):
+            sentence = sentence.strip()
+            if (not 6 <= len(sentence) <= 240 or sentence.endswith(("？", "?"))
+                    or sentence.startswith(("”", "」", "’")) or _SKIP_LINE.match(sentence)):
+                continue
+            # Prefer an explicit current action in the opening paragraph to
+            # old behavior, a question inside quotes, or a file manifest.
+            score = 2 if re.match(r"现在|目前|本次|用户可|新增|本机选择|最终|决定", sentence) else 0
+            score -= int(bool(re.match("旧|原先|过去|此前|原来", sentence)))
+            candidates.append((score, sentence))
+        if candidates:
+            return max(candidates, key=lambda c: c[0])[1]
+    return ""
+
+
 def _excerpt(batch, doc, message):
     """Give a labelled, literal preview during outages. No unverified model output."""
     try:
         data, *_ = read_document(doc["document_id"], as_text=True, expected_version=doc["version_id"])
         text = data.decode("utf-8-sig").replace("\r\n", "\n")
-        for line in text.splitlines():
-            if re.match(r"^\s*(?:#|[-*]?\s*(?:日期|标签|时间戳|作者)(?:\s|[:：]))", line):
-                continue
-            sentence = re.split(r"(?<=[。！？])", line.strip().lstrip("#-*> ").strip(), maxsplit=1)[0]
-            if 6 <= len(sentence) <= 240 and not re.match(r"^(?:https?://|[<|!\[`])", sentence):
-                return message + f"先给你看一段原文。\n「{sentence}」", [_ref(batch, doc, sentence)]
+        sentence = _preview_sentence(text)
+        if sentence:
+            return message + f"先给你看一段原文。\n「{sentence}」", [_ref(batch, doc, sentence)]
     except (DocumentReadError, UnicodeError):
         pass
     return message + "可以打开原文查看。", [_ref(batch, doc)]
@@ -96,7 +128,8 @@ def _read(request, batch, doc, *, concise=False):
             return Note(doc, "原件已变化或无法读取，请重新上传后再试。", [_ref(batch, doc)])
         return Note(doc, str(exc), [_ref(batch, doc)])
     items = [item for item in output["items"]
-             if relevant_subject(request.question, item["answer"], item["quote"], item.get("context", ""))]
+             if (request.task != "summary" or not _SKIP_LINE.match(item["quote"]))
+             and relevant_subject(request.question, item["answer"], item["quote"], item.get("context", ""))]
     if not items:
         if request.task == "question":
             return Note(doc, "在这份文件里没有找到能核实的答案。", [_ref(batch, doc)],
@@ -142,10 +175,12 @@ def _select(request, docs):
     return docs
 
 
-def _count(data, docs):
+def _count(data, docs, *, scoped=False):
     n = len(docs)
     text = (f"这次上传一共 {n} 份。" if data["submitted"] == n
             else f'这批共提交 {data["submitted"]} 份，目前有 {n} 份可用。')
+    if scoped:
+        text = f"刚才选中的范围里有 {n} 份文件。"
     return Reply(text + _notice(data), [_ref(data["batch_id"], d) for d in docs[:MAX_LIST]], "upload_count")
 
 
@@ -189,15 +224,16 @@ def _short_reply(request, batch, lead, notes):
             refs.extend(note.refs)
         else:
             refs.append(_ref(batch, note.doc))
-    return Reply(text, refs, "upload_question")
+    return Reply(text, refs, "upload_question", verified=True)
 
 
 def _group(request, data, selected, progress, cancelled):
     batch = data["batch_id"]
     if request.after:
-        selected = [d for d in selected if d["position"] > request.after]
-    if not selected:
-        return _count(data, data["documents"])
+        remaining = [d for d in selected if d["position"] > request.after]
+        if not remaining:
+            return _count(data, selected, scoped=bool(request.scope))
+        selected = remaining
     page = selected[:MAX_READ]
     more = len(selected) - len(page)
     notes = collect(request, batch, page, partial(_read, concise=True), progress, cancelled)
@@ -205,13 +241,23 @@ def _group(request, data, selected, progress, cancelled):
         return Reply("已停止解读。", [])
     if not _unchanged(data):
         return _changed()
-    lead, notes = synthesize(request, _prefer_direct(request, batch, notes))
+    if request.scope and request.task == "summary":
+        # A per-document overview keeps receipt order. Don't have a second
+        # model reorder the items into a cross-file recommendation.
+        lead = ""
+    else:
+        lead, notes = synthesize(request, _prefer_direct(request, batch, notes))
     verified = sum(n.verified for n in notes)
     if request.style and verified and not (more or request.after or _notice(data)):
         return _short_reply(request, batch, lead, notes)
     intro = []
     if request.after or more:
-        intro.append(f'这批有 {len(data["documents"])} 份可用文件，本轮处理第 {page[0]["position"]} 到 {page[-1]["position"]} 份。')
+        if request.scope:
+            intro.append(f"匹配到 {len(request.scope)} 份文件，这次读了其中 {len(page)} 份。")
+        else:
+            intro.append(f'这批有 {len(data["documents"])} 份可用文件，本轮处理第 {page[0]["position"]} 到 {page[-1]["position"]} 份。')
+    elif request.task == "summary" and request.scope:
+        intro.append(request.explanation or f"这是刚才选中的 {len(page)} 份文件。")
     elif request.task == "summary":
         formats = {"md": "Markdown", "markdown": "Markdown", "pdf": "PDF", "docx": "Word", "txt": "纯文本"}
         kinds = {formats.get(d["source"].rsplit(".", 1)[-1].casefold(), "") for d in page}
@@ -219,6 +265,9 @@ def _group(request, data, selected, progress, cancelled):
         label = f" {kind} 文件" if kind else "文件"
         intro.append(f"你这次上传了 {len(page)} 份{label}。" if len(page) == len(data["documents"])
                      else f"这里是你选的 {len(page)} 份{label}。")
+    local_preview = not reading.on_device() and not request.allow_remote
+    if local_preview:
+        intro.append("这次只在本地查阅，下面是能核对的原文摘录。")
     if lead:
         intro.append(lead)
     elif request.task == "question" and not verified and all(n.empty for n in notes):
@@ -237,7 +286,10 @@ def _group(request, data, selected, progress, cancelled):
             for ref in note.refs:
                 if ref.evidence_id:
                     ref.claim_index = len(paragraphs)
-            paragraphs.append(f"〔{pos}〕{note.body}")
+            body = note.body
+            if local_preview:
+                body = f"「{note.refs[0].quote}」" if note.refs[0].quote else "未提取到合适的段落，可以打开原文查看。"
+            paragraphs.append(f"〔{pos}〕{body}")
         refs.extend(note.refs)
     if omitted and verified and broad_question(request.question):
         paragraphs.append("第 " + "、".join(omitted) + " 份里没有找到能核实这点的内容。")
@@ -254,7 +306,7 @@ def _group(request, data, selected, progress, cancelled):
     if request.task == "summary":
         paragraphs.append("本次文件\n" + "\n".join(f'{d["position"]}. {d["source"]}' for d in page))
     return Reply("\n\n".join(paragraphs), refs,
-                 "upload_summary" if request.task == "summary" else "upload_question")
+                 "upload_summary" if request.task == "summary" else "upload_question", verified=bool(verified))
 
 
 def _unchanged(data):
@@ -267,6 +319,10 @@ def _changed():
 
 
 def _answer(request, progress, cancelled):
+    if request.task == "clarify_documents":
+        return Reply(request.transition.pending.question, [], "upload_clarify")
+    if request.task in {"end_selection", "no_match"}:
+        return Reply(request.explanation, [], "upload_end")
     if request.task == "missing":
         return Reply("上一轮没有定位到可用的上传文件。请确认上传成功后再试。", [])
     data = receipt(request.batch)
@@ -277,15 +333,23 @@ def _answer(request, progress, cancelled):
     docs = data["documents"]
     if not docs:
         return Reply("这批上传中暂时没有可读取的文件。" + _notice(data) + "请在「我的文档」中核对或重新上传。", [])
+    if request.scope:
+        allowed = set(request.scope)
+        docs = [d for d in docs if d["position"] in allowed]
+        if len(docs) != len(allowed):
+            if request.transition:
+                raise StaleChoice()
+            return _changed()
     if request.task == "clarify":
-        return _listing(data, docs, "你想接着问这批资料吗？可以说“概括这批”或指定下面的编号。")
+        return _listing(data, docs, request.explanation or "你想接着问这批资料吗？可以说“概括这批”或指定下面的编号。",
+                        scoped=bool(request.scope))
     if request.task == "count":
-        return _count(data, docs)
+        return _count(data, docs, scoped=bool(request.scope))
     selected = _select(request, docs)
     if not selected:
         return _listing(data, docs, "没能确认指定的文件，请按下面的编号再选一次。")
     if request.task == "list":
-        return _listing(data, selected)
+        return _listing(data, selected, scoped=bool(request.scope))
     if len(selected) > 1 or request.after:
         reply = _group(request, data, selected, progress, cancelled)
     else:
@@ -299,13 +363,24 @@ def _answer(request, progress, cancelled):
             text += "\n（文档较长，本次依据多处原文节选。）"
         if status := _notice(data):
             text += "\n" + status
-        reply = Reply(text, note.refs, "upload_summary" if request.task == "summary" else "upload_question")
+        reply = Reply(text, note.refs, "upload_summary" if request.task == "summary" else "upload_question",
+                      verified=note.verified)
     return reply if _unchanged(data) else _changed()
 
 
 def answer(request, *, progress=None, cancelled=None):
     try:
-        return _answer(request, progress, cancelled)
+        reply = _answer(request, progress, cancelled)
+        if request.scope and reply.sources:
+            positions = list(request.scope)
+            if reply.routing in {"upload_summary", "upload_question"} and not (
+                request.after or reply.sources[0].upload_has_more
+            ):
+                positions = list(dict.fromkeys(ref.upload_position for ref in reply.sources))
+            reply.sources[0].upload_scope = positions
+        return reply
+    except StaleChoice:
+        raise
     except Exception:
         logger.exception("Could not resolve upload receipts")
         return Reply("这次没能读取上传记录。请刷新「我的文档」核对，或稍后重试。", [])

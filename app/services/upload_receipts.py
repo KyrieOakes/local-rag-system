@@ -119,3 +119,27 @@ def receipt(batch_id=None):
         return {"batch_id": batch, "documents": documents, "submitted": total,
                 "failed": seen - len(refs), "pending": total - seen, "unavailable": unavailable,
                 "legacy": batch.startswith("legacy-")}
+
+
+def previous_match(current_batch, matches):
+    """Return at most one earlier, still active batch for local confirmation.
+
+    This is explicitly separate from receipt(): an upload command must never
+    silently substitute an earlier batch. Only metadata is inspected here.
+    """
+    collection = settings.qdrant_collection
+    with _get_conn() as conn:
+        rows = conn.execute("""
+            SELECT batch_id, refs FROM upload_receipts
+            WHERE collection_name=? AND batch_id<>? ORDER BY seq DESC
+        """, (collection, current_batch)).fetchall()
+        if not rows:
+            return None
+        matching = {(row["document_id"], row["version_id"]) for row in conn.execute("""
+            SELECT source, document_id, version_id FROM document_registry
+            WHERE collection_name=? AND origin='upload'
+        """, (collection,)) if matches(row["source"])}
+    for row in rows:
+        if any((key, version) in matching for _, key, version, _ in json.loads(row["refs"])):
+            return receipt(row["batch_id"])
+    return None
