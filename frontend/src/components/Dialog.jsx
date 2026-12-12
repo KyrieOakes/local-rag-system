@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import Icon from "./Icon";
 
 export function IconButton({ name, label, size, className = "", ...props }) {
@@ -9,16 +9,16 @@ export function IconButton({ name, label, size, className = "", ...props }) {
   );
 }
 
-export function Dialog({ title, children, onClose, busy = false, className = "" }) {
+export function Dialog({ title, children, onClose, busy = false, className = "", onKeyDown }) {
   const ref = useRef(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog.showModal();
     dialog.querySelector("[data-focus]")?.focus();
     return () => dialog.close();
   }, []);
   return (
-    <dialog className={`sheet ${className}`} ref={ref} aria-label={title}
+    <dialog className={`sheet ${className}`} ref={ref} aria-label={title} onKeyDown={onKeyDown}
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
       onClick={event => { if (event.target === ref.current && !busy) onClose(); }}>
       <section>

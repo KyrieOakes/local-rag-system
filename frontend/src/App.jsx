@@ -129,7 +129,7 @@ export default function App() {
 
   useEffect(() => {
     function shortcut(e) {
-      if (e.isComposing || !(e.metaKey || e.ctrlKey) || panel) return;
+      if (e.isComposing || !(e.metaKey || e.ctrlKey) || panel || e.target.closest?.("dialog")) return;
       if (e.key.toLowerCase() === "k") {
         e.preventDefault();
         open("search");

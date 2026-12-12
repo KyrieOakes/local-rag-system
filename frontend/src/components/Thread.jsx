@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { groupSourceTags, phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
-import { clarificationPrompt, documentTitle } from "../presentation";
-import { statementGroups } from "../clarification";
+import { phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
+import { clarificationPrompt } from "../presentation";
+import { readingPages, statementGroups } from "../clarification";
 import ClarificationCard from "./ClarificationCard";
-import EvidencePanel from "./EvidencePanel";
+import CopyButton from "./CopyButton";
+import SourceReader, { SourceInvite } from "./SourceReader";
 import { IconButton } from "./Dialog";
 import Icon from "./Icon";
 
@@ -43,61 +44,40 @@ function Progress({ message }) {
   );
 }
 
-function CopyButton({ text }) {
-  const [result, setResult] = useState("");
-  const timer = useRef(null);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setResult("已复制");
-    } catch {
-      setResult("请手动复制");
-    }
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setResult(""), 1800);
-  }
-  return <button className="copy" title="复制回答" aria-label="复制回答" onClick={copy}>
-    <Icon name={result === "已复制" ? "check" : "copy"} size={16}/>
-    <span role="status">{result}</span>
-  </button>;
-}
-
-function Sources({ sources }) {
-  if (!sources.length) return null;
-  if (sources.some(s => s.evidence_id)) {
-    return sources.map((source, index) => <EvidencePanel key={source.evidence_id + "-" + index} evidence={source} />);
-  }
-  return groupSourceTags(sources).map(tag => (
-    <details key={tag.key} className="evidence-panel">
-      <summary title={tag.fullSource}>
-        <Icon name="file" size={16}/><span>{documentTitle(tag.label)} {tag.meta}</span><Icon name="down" size={14}/>
-      </summary>
-      {sources.filter(s => (s.source || s.file_name || s.file_path || "未知来源") === tag.key)
-        .map((s, i) => <blockquote key={i}>{s.content}</blockquote>)}
-    </details>
-  ));
-}
-
-function Answer({ message, active, busy, onSelect }) {
+function Answer({ message, active, latest, busy, onSelect }) {
   const { content, streaming, sources, clarification } = message;
+  const [page, setPage] = useState(null);
   const statements = statementGroups(content, sources);
+  const pages = readingPages(sources, statements);
+  const multiple = statements?.length > 1;
   return (
     <article className="answer">
       <header><img src="/orb.svg" alt="" width="30" height="30" className={streaming ? "thinking" : ""}/>
         <strong>Local RAG</strong>
         <Progress message={message}/>
       </header>
-      {statements ? statements.map((part, index) => (
-        <section className="statement" key={index}>
-          <p className="prose">{part.text}</p>
-          <Sources sources={part.sources}/>
-        </section>
-      )) : content && <div className="prose">
+      {statements ? statements.map((part, index) => {
+        const first = pages.findIndex(ref => ref.claim_index === index);
+        return (
+          <section className="statement" key={index}>
+            <p className="prose">{part.text}
+              {multiple && !streaming && first >= 0 && (
+                <button className="statement-source" type="button" aria-haspopup="dialog"
+                  aria-label={`查看第 ${index + 1} 条结论的原文`} onClick={() => setPage(first)}>
+                  <Icon name="book" size={13}/>原文
+                </button>
+              )}
+            </p>
+          </section>
+        );
+      }) : content && <div className="prose">
         {clarification || sources.some(s => s.evidence_id)
           ? <p className="verbatim">{active ? clarificationPrompt(content, clarification.options) : content}</p> : <ReactMarkdown skipHtml components={{ img: () => null }}>{content}</ReactMarkdown>}
       </div>}
       {active && !streaming && <ClarificationCard task={clarification} onSelect={onSelect} disabled={busy}/>}
-      {!statements && <Sources sources={sources} />}
+      {!streaming && (latest || !multiple) && <SourceInvite pages={pages} latest={latest} onOpen={() => setPage(0)}/>}
+      {page !== null && pages[page] && <SourceReader pages={pages} index={page}
+        onChange={setPage} onClose={() => setPage(null)}/>}
       {!active && !streaming && !message.failed && <CopyButton text={content}/>}
     </article>
   );
@@ -140,7 +120,7 @@ export default function Thread({ messages, pending, onSelect, busy }) {
         }}>
           {messages.map(msg => msg.role === "user"
             ? <div className="question" key={msg.id}>{msg.content}</div>
-            : <Answer key={msg.id} message={msg} active={msg === pending} busy={busy} onSelect={onSelect}/>)}
+            : <Answer key={msg.id} message={msg} active={msg === pending} latest={msg === messages.at(-1)} busy={busy} onSelect={onSelect}/>)}
         </div>
       </div>
       {away && <IconButton className="jump" label="回到最新消息" name="bottom" onClick={() => {

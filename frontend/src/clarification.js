@@ -1,11 +1,12 @@
 import { documentTitle } from "./presentation.js";
+import { groupSourceTags } from "./streamPresentation.js";
 
 export function feedbackFor(task, optionId) {
   return { session_id: task.session_id, revision: task.revision, option_id: optionId };
 }
 
 export function evidenceLocation(ref) {
-  const parts = [documentTitle(ref.source || ref.file_name || "原文", { compact: ref.utterance != null })];
+  const parts = [documentTitle(ref.source || ref.file_name || ref.file_path || "原文", { compact: ref.utterance != null })];
   if (ref.utterance != null) parts.push(`发言 ${ref.utterance}`);
   if (ref.page != null) parts.push(`第 ${ref.page + 1} 页`);
   if (ref.chunk_index != null) parts.push(`片段 ${ref.chunk_index + 1}`);
@@ -28,4 +29,24 @@ export function statementGroups(answer, sources) {
     groups[ref.claim_index].sources.push(ref);
   }
   return groups.every(g => g.text && g.sources.length) ? groups : null;
+}
+
+// Keep the source order tied to the visible statements, even if the API
+// returns their citations out of order. Never fabricate missing excerpts.
+export function readingPages(sources, statements) {
+  const ordered = statements ? statements.flatMap(part => part.sources) : sources;
+  return ordered.filter(ref => typeof ref.content === "string" && ref.content.trim());
+}
+
+export function readingInvite(pages) {
+  if (!pages.length) return null;
+  const meeting = pages.every(page => page.utterance != null);
+  const question = meeting ? "想看看当时的原话吗？" : "想看看相关原文吗？";
+  if (pages.length === 1) {
+    return { question, location: evidenceLocation({ ...pages[0], chunk_index: null }) };
+  }
+  const tags = groupSourceTags(pages);
+  const label = tags.length > 1 ? `${tags.length} 份文档` : documentTitle(tags[0].key, { compact: meeting });
+  const location = `${label} · ${pages.length} 处原文`;
+  return { question, location };
 }

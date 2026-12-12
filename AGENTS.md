@@ -112,7 +112,8 @@ Standalone upload identity is the normalized original filename. Folder upload id
 
 - `frontend/src/App.jsx` — responsive shell, theme and sidebar preferences, shortcuts, document count and current chat model. `presentation.js` formats labels, history and document names. Only the local Splash ID `local/UD-Q4_K_M` maps to `本地-Qwen4`. Cloud labels preserve the configured model ID.
 - `frontend/src/useChat.js` — conversation lifecycle, server recovery, abortable SSE, pending clarification and client message tail.
-- `frontend/src/components/` — Composer (prompt suggestions, IME, smart/forced retrieval and `@rag`), Thread (Markdown, steps, warnings and evidence), Sidebar (groups and search), Library (folder preview, batch results and stable-ID deletion), Settings (appearance and dependency readiness), Dialog and Icon.
+- `frontend/src/components/` — Composer (prompt suggestions, IME, smart/forced retrieval and `@rag`), Thread (Markdown, steps, warnings and statement-specific source actions), Sidebar (groups and search), Library (folder preview, batch results and stable-ID deletion), Settings (appearance and dependency readiness), Dialog and Icon.
+- `frontend/src/clarification.js` — match statements, order readable excerpts, build invitations and split literal quotes. `components/SourceReader.jsx` and `SourceReader.css` provide the latest answer invitation, compact history actions and a native dialog with a mobile bottom sheet. `CopyButton.jsx` handles answer, quote and excerpt copying. The reader uses existing sources without another API request.
 - `frontend/src/folderUpload.js` — asynchronous File System Access/WebKit directory traversal, extension/system-file filtering and relative-path duplicate detection.
 - `frontend/src/streamPresentation.js` — stable phase updates including warnings, failed-stage marking, elapsed-time extraction and chunk-to-document Source tag grouping.
 - `frontend/src/api.js` — configurable `VITE_API_BASE_URL`, optional API key, sequential 20-file multipart upload batches with relative-path manifests, Axios JSON calls and abortable fetch/SSE reader.
@@ -136,7 +137,7 @@ The legacy English training samples, reports and local_rag_docs / local_rag_docs
 
 - MEMORY_RECOVERY_ENABLED defaults to true at startup. app/rag/query_processor.py validates user spans in the existing single route call. app/schemas/clarification.py defines recovery-only models. No model-supplied group filters.
 - app/services/rag_service.py shares RetrievalPlan between sync and SSE. The recovery route requests at least 20 results and can rank the whole pool via rank_all. app/rag/candidate_aggregator.py returns at most 3 supported groups with 3 independent evidence chunks each. The normal generation and sources limits remain separate.
-- Only recovery responses include an optional recovery object or a recovery SSE event. frontend/src/api.js forwards it to onRecovery when provided. Active choices and grounded sources are rendered by ClarificationCard and EvidencePanel. Run python -m evaluation.run_candidate_eval against the local memory_zh_v1 development collection. Reports stay in data/processed/vcsum/results/.
+- Only recovery responses include an optional recovery object or a recovery SSE event. frontend/src/api.js forwards it to onRecovery when provided. ClarificationCard and EvidencePanel show inline candidate evidence. Thread and SourceReader show the sources of completed answers. Run python -m evaluation.run_candidate_eval against the local memory_zh_v1 development collection. Reports stay in data/processed/vcsum/results/.
 - No extra dependencies or database migrations. See tests/test_candidate_aggregator.py for the offline contracts.
 
 ### Evaluation
@@ -169,7 +170,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 276 Python unittest cases plus 21 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 276 Python unittest cases plus 24 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 
