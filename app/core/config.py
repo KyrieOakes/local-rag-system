@@ -74,6 +74,8 @@ class Settings(BaseSettings):
     top_k: int = Field(default=5, ge=1, le=100)
     memory_recovery_enabled: bool = True
     adaptive_clarification_enabled: bool = False
+    evidence_output_tokens: int = Field(default=768, ge=128, le=8192)
+    conversation_db_path: str = "data/conversations.db"
 
     # ── Rerank 配置 ──
     reranker_type: Literal["none", "cross_encoder", "hybrid"] = "none"

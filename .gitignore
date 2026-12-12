@@ -64,3 +64,6 @@ logs/history/
 
 # Local browser validation artifacts
 /output/playwright/
+
+# Separate chatbot histories for local demonstrations
+/data/*_demo.db*

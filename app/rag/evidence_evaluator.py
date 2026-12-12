@@ -15,7 +15,6 @@ from app.rag.prompt import EVIDENCE_PROMPT
 from app.schemas.clarification import CandidateEvidence, RecoveryResult
 
 logger = logging.getLogger(__name__)
-MAX_OUTPUT = 768
 
 
 class Verdict(BaseModel):
@@ -40,9 +39,12 @@ class Decision:
 
 
 def model_judge(payload: str) -> str:
-    response = get_llm(max_tokens=MAX_OUTPUT).invoke([
+    response = get_llm(max_tokens=settings.evidence_output_tokens).invoke([
         SystemMessage(content=EVIDENCE_PROMPT), HumanMessage(content=payload),
     ])
+    if not response.content:
+        logger.warning("Empty evidence response finish=%s budget=%d",
+                       response.response_metadata.get("finish_reason"), settings.evidence_output_tokens)
     return response.content
 
 
@@ -60,7 +62,7 @@ def evaluate(result: RecoveryResult, judge=model_judge) -> Decision:
     query = result.query
     rows, index = [], {}
     budget = (settings.llm_context_window - settings.context_safety_margin_tokens
-              - MAX_OUTPUT - count_tokens(EVIDENCE_PROMPT) - 64)
+              - settings.evidence_output_tokens - count_tokens(EVIDENCE_PROMPT) - 64)
     def render():
         return json.dumps({"query": query.model_dump(), "evidence": rows}, ensure_ascii=False)
 

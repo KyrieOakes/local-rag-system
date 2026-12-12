@@ -121,7 +121,8 @@ function PipelineProgress({ steps = [], streaming = false }) {
   );
 }
 
-const pendingKey = "localrag.pendingConversation";
+const projectDemo = import.meta.env.VITE_MEMORY_PROJECTS === "true";
+const pendingKey = projectDemo ? "localrag.pendingProject" : "localrag.pendingConversation";
 
 function historyMessages(conv) {
   return conv.messages.map((m, i) => ({
@@ -1471,7 +1472,7 @@ function App() {
                 </svg>
               </div>
 
-              <div className="welcome-eyebrow">中文会议 · 示例问题</div>
+              <div className="welcome-eyebrow">{projectDemo ? "中文会议与模拟项目 · 示例问题" : "中文会议 · 示例问题"}</div>
 
               <h1 className="welcome-title">只记得几个线索？<br /><span>从那次讨论说起。</span></h1>
 
@@ -1499,7 +1500,9 @@ function App() {
                   type="button"
                   className="hint-item"
                   onClick={() =>
-                    setInput("我记得有次聊区块链，它当时起的是什么作用来着？")
+                    setInput(projectDemo
+                      ? "我记得有个银行接口项目，最后采用了什么方案来着？"
+                      : "我记得有场讨论人工智能的会议，具体讨论的是哪个行业的应用来着？")
                   }
                 >
                   <span className="hint-icon">
@@ -1512,7 +1515,8 @@ function App() {
                       <line x1="3" y1="18" x2="3.01" y2="18"></line>
                     </svg>
                   </span>
-                  <span className="hint-copy"><strong>数字基建</strong><small>区块链起了什么作用？</small></span>
+                  <span className="hint-copy"><strong>{projectDemo ? "银行接口" : "人工智能"}</strong>
+                    <small>{projectDemo ? "最后采用了什么方案？" : "当时谈到哪个行业？"}</small></span>
                   <span className="hint-arrow" aria-hidden="true">↗</span>
                 </button>
 

@@ -1,9 +1,10 @@
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from langchain_core.documents import Document
 
+from app.core.config import settings
 from app.rag.candidate_aggregator import aggregate_candidates
 from app.rag.evidence_evaluator import evaluate
 from app.rag.recovery_pipeline import resolve
@@ -65,6 +66,22 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(repeat.task.status, "INSUFFICIENT")
         self.task.clarification_count = 2
         self.assertIsNone(resolve(self.task, self.result, None, decide=self.ask).task.pending)
+
+    def test_output_budget_is_reserved_before_inference(self):
+        with patch.object(settings, 'llm_context_window', 1024), \
+                patch.object(settings, 'evidence_output_tokens', 1536):
+            judge_fn = Mock()
+            self.assertEqual(evaluate(self.result, judge_fn).reason, 'context_limit')
+            judge_fn.assert_not_called()
+
+    def test_empty_completion_does_not_generate_unverified_options(self):
+        with patch.object(settings, 'evidence_output_tokens', 1536), \
+                patch("app.rag.evidence_evaluator.get_llm") as factory:
+            response = factory.return_value.invoke.return_value
+            response.content = ''
+            response.response_metadata = {'finish_reason':'length'}
+            self.assertEqual(evaluate(self.result).action, 'INSUFFICIENT')
+            factory.assert_called_once_with(max_tokens=1536)
 
     def test_selected_scope_cannot_mix(self):
         self.task.selected_group = '1'

@@ -26,7 +26,7 @@ from app.schemas.clarification import RecoveryTask
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = Path("data/conversations.db")
+DB_PATH = Path(settings.conversation_db_path)
 CONVERSATION_WRITE_LOCKS = 64
 
 # ── Schema ──────────────────────────────────────────────────────────

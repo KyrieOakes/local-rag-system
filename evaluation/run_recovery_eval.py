@@ -183,7 +183,7 @@ def main():
         parser.error('Expected one route per case')
     config = {k: getattr(settings, k) for k in (
         'llm_model', 'embedding_model', 'reranker_type', 'reranker_model', 'llm_context_window',
-        'context_safety_margin_tokens', 'reranker_candidate_top_n', 'reranker_max_chars',
+        'context_safety_margin_tokens', 'evidence_output_tokens', 'reranker_candidate_top_n', 'reranker_max_chars',
         'qdrant_collection', 'hybrid_fusion', 'hybrid_prefetch_top_n')}
     if config['reranker_type'] != 'cross_encoder':
         parser.error('Use the configured cross encoder')
