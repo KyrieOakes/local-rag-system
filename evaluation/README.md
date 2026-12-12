@@ -244,3 +244,34 @@ done
 | Hybrid RRF | 9/10 | 0.90 | 0.18 | 0.8333 | 0.8500 |
 
 zh06 的正确证据为会议 69 第 1 号块。Dense 前五均来自正确会议，Hybrid 首位也来自该会议，但都没覆盖这条证据。BM25 在第 4 位找回。阶段 2 应分别统计候选会议和证据片段的召回。10 题不足以确定线上最优检索器，保留测试集 26 场未进入该索引。
+
+## Phase 2
+
+使用同一组 VCSum 开发集事实的 10 个模糊问法，先运行本机路由，再分别评估检索、精排和聚合。入口为 evaluation/run_candidate_eval.py。原始标注只参与事后比对。运行前检查 memory_zh_v1、Splash、LM Studio 和离线精排权重。仅在自有本地模型环境运行。以下命令在仓库根目录执行，输出含调试线索，保持本地存放。
+
+```bash
+conda activate localrag
+export QDRANT_COLLECTION=memory_zh_v1 RETRIEVAL_INDEX_SCHEMA=hybrid RETRIEVAL_MODE=hybrid
+export MEMORY_RECOVERY_ENABLED=true LLM_PROVIDER=local RERANKER_TYPE=cross_encoder
+export RERANKER_CANDIDATE_TOP_N=20 RERANKER_FINAL_TOP_K=5
+export HF_HUB_OFFLINE=1 NO_PROXY=127.0.0.1,localhost
+out=data/processed/vcsum/results
+python -m evaluation.run_candidate_eval --output "$out/new-live.json"
+python -m evaluation.run_candidate_eval --replay "$out/new-live.json" --output "$out/new-replay.json"
+```
+
+回放固定的是路由和改写，仍会运行真实检索与精排。输入问题、标注哈希或经重新验证的改写不一致会拒绝回放。所有计数的分母均为 total，路由回退不从分母移除。回退题不会执行候选评估，不能据此判定旧问答链路会答错。
+
+| 字段 | 含义 |
+|---|---|
+| recovery / reranked | 进入记忆找回的题数 / 确实执行了精排的题数 |
+| raw_group_rank / raw_evidence_rank | 逐题字段是第一阶段会议和标注原文的首次名次，汇总为命中题数 |
+| before_group_hit | 精排前按多证据聚合进入前三的题数 |
+| best_top1 / aggregate_top1 | 精排后仅取最佳证据或使用多条独立证据时，正确组排第一的题数 |
+| best_hit / group_hit | 相同策略的前三命中数 |
+| candidate_evidence_hit | 正确组的最多三条引用同时命中标注发言与原文的题数 |
+| evidence_hit | 精排后送入上下文预算前的前 K 块含标注原文的题数 |
+
+group_loss 与 evidence_loss 分开记录。routing 表示路由未进入该路径，retrieval 表示在宽召回池已缺失，rerank 表示排名变化后掉出，aggregation 表示候选抽取或分组排序时丢失，outside_window 表示精排前后都在生成窗口外。候选引用和生成窗口彼此独立。该评估不运行答案生成，也不证明主动澄清有效。
+
+2026-12-12 的两轮结果及逐题分析见[开发记录](../logs/DevLog-2026-12-12-模糊查询与候选聚合.md)。

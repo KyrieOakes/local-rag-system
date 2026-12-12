@@ -18,7 +18,7 @@
 | 前端呈现 | ReactMarkdown 回答、文档级 Source 标签；助手正文使用正常空白流，用户多行输入与代码块保留原格式 | 前端仍集中在大型 `App.jsx`，尚无完整浏览器 E2E |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 216 项 Python 测试、10 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
+| 质量保障 | 232 项 Python 测试、10 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
 
 ## 架构
 
@@ -57,6 +57,12 @@ flowchart LR
 3. 完成后链路：完整回答生成后先把 exchange 与 memory job 在同一 SQLite 事务中落库，再向客户端报告最终成功；单独的 Memory Worker 在用户请求空闲时压缩旧记忆，查询轨迹仍通过有界线程池异步写入。失败或取消的流不会保存半截回答。
 
 更详细的模块与时序说明见 [架构文档](docs/architecture.md)，HTTP 契约见 [API 设计](docs/api_design.md)。
+
+## 模糊记忆找回
+
+例如“我记得之前聊过流浪地球，选的什么档期来着？”路由识别为 memory_recovery 时，在同一次模型调用中提取问题目标、确定和不确定的线索以及排除项。所有短语都要回到当前用户输入中核验。无法解析时沿用原问题检索。
+
+后端保留至少 20 个召回名额，精排后按会议、项目或独立文档聚合。每组至少有一条支持线索的证据，最多保留三条不同发言或片段，按排名加权并返回前三组。候选原文通过可选的 recovery 对象或 SSE 事件提供，sources 仍按生成上下文单独返回。现阶段尚未做主动追问或候选卡片，用户界面继续直接生成答案。设置 MEMORY_RECOVERY_ENABLED=false 并重启可关闭。详见 [API](docs/api_design.md#recovery) 和 [开发集复测](evaluation/README.md#phase-2)。
 
 ## 上下文是怎么处理的
 
@@ -479,7 +485,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 216 项，前端 Node 测试为 10 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、Source 标签归并、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
+截至 2026-12-12，后端离线测试为 232 项，前端 Node 测试为 10 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、Source 标签归并、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -526,7 +532,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   216 项离线 unittest
+tests/                   232 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI

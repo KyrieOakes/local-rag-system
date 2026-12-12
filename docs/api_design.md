@@ -355,3 +355,46 @@ data: {}
 - readiness 公开，便于 Docker/Kubernetes 探测；业务接口可由可选 API Key 保护。
 - SSE 一旦发出响应头，后续错误必须通过 event 表达。
 - `X-Request-ID` 用于关联服务端日志、阶段耗时和幂等会话写入。
+
+## recovery
+
+当服务启动时启用 MEMORY_RECOVERY_ENABLED 并识别出 memory_recovery 意图时，同步响应多一个 recovery 字段。流式接口在上下文准备阶段、首个 token 前发出一次同名事件，前端解析器可通过 onRecovery 接收。没有候选时 candidates 为空数组。以下为说明结构的模拟示例。
+
+```json
+{
+  "query": {
+    "original_query": "好像去年提到缓存，最后怎么处理的",
+    "target": "怎么处理的",
+    "known_clues": ["缓存"],
+    "uncertain_clues": ["去年"],
+    "exclusions": []
+  },
+  "rank_constant": 10,
+  "ranked_chunks": 20,
+  "candidates": [{
+    "group_id": "vcsum:42",
+    "group_type": "meeting",
+    "group_name": "会议 42",
+    "rank_score": 0.09090909090909091,
+    "matched_clues": ["缓存"],
+    "partial_clues": [],
+    "conflicts": [],
+    "evidence": [{
+      "evidence_id": "example",
+      "rank": 1,
+      "source": "vcsum-42/transcript.md",
+      "document_id": "doc-42",
+      "version_id": "v1",
+      "chunk_index": 4,
+      "utterance": 3,
+      "page": null,
+      "content": "会上决定给热点数据加缓存。"
+    }]
+  }]
+}
+```
+
+- query 含本轮输入中的原话。排除词不加入正向改写，模糊时间不用于硬过滤。请求结构没有新增可由模型或前端指定的 group_id。
+- group_type 可取 meeting、project、document。rank_score 是组内独立证据的 1/(10+rank) 之和，rank 从 1 开始。分数只用于同次排序，不能当作概率。
+- matched_clues 表示字面支持，partial_clues 表示中文近邻字对部分匹配，conflicts 记录明确否定或命中排除词的提示。每组 evidence 最多 3 条，保留原文与稳定引用标识。
+- recovery 用于查看检索候选。它不进入已保存的聊天文本，不表示已确认项目，也不代表最终引用。SSE 可能在候选之后出现生成错误，仍要检查 error 和 done。最终来源只看 sources。普通响应不增加此字段。

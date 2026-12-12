@@ -73,6 +73,8 @@ class BaseReranker(ABC):
         query: str,
         candidates: Sequence[RerankCandidate],
         top_k: int,
+        *,
+        rank_all: bool = False,
     ) -> list[tuple[Document, float]]:
         """
         对候选文档精排，返回 (Document, score) 列表，按分数降序。
@@ -81,6 +83,7 @@ class BaseReranker(ABC):
             query: 用户查询文本
             candidates: 一阶检索召回的文档及其原始分数
             top_k: 最终保留条数
+            rank_all: 即使返回全部候选，也进行排序。
 
         返回:
             list[tuple[Document, float]]: 排序后的 (文档, 分数) 列表，长度 ≤ top_k
@@ -100,6 +103,8 @@ class NoOpReranker(BaseReranker):
         query: str,
         candidates: Sequence[RerankCandidate],
         top_k: int,
+        *,
+        rank_all: bool = False,
     ) -> list[tuple[Document, float]]:
         _validate_top_k(top_k)
         return _first_stage_results(candidates[:top_k], sort=False)
@@ -166,6 +171,8 @@ class CrossEncoderReranker(BaseReranker):
         query: str,
         candidates: Sequence[RerankCandidate],
         top_k: int,
+        *,
+        rank_all: bool = False,
     ) -> list[tuple[Document, float]]:
         """
         对候选文档进行 Cross-Encoder 精排。
@@ -181,8 +188,8 @@ class CrossEncoderReranker(BaseReranker):
         if not candidates:
             return []
 
-        # 候选数 ≤ top_k 时无需 rerank
-        if len(candidates) <= top_k:
+        # 聚合依赖完整排序，即使不裁剪也要打分。
+        if not rank_all and len(candidates) <= top_k:
             logger.info(
                 "[RERANK] 候选数 %d ≤ top_k=%d，跳过 rerank",
                 len(candidates), top_k,
@@ -276,12 +283,14 @@ class HybridFusionReranker(BaseReranker):
         query: str,
         candidates: Sequence[RerankCandidate],
         top_k: int,
+        *,
+        rank_all: bool = False,
     ) -> list[tuple[Document, float]]:
         _validate_top_k(top_k)
         if not candidates:
             return []
 
-        if len(candidates) <= top_k:
+        if not rank_all and len(candidates) <= top_k:
             return _first_stage_results(candidates, sort=False)
 
         step_start = time.perf_counter()

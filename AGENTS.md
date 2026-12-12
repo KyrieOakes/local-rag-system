@@ -122,6 +122,13 @@ The frontend remains a large single component. Do not claim it has already been 
 - `retrieve_relevant_documents(group_id=...)` scopes all retrieval modes, including both fusion prefetch branches. Versioned points are checked against a batched SQLite snapshot with at most two refills. Legacy unversioned payloads remain compatible. The HTTP query contract is unchanged.
 - Splash works with the existing OpenAI-compatible chat adapter. RAG_API_PORT configures the Compose host mapping only. For Vite set VITE_API_BASE_URL in frontend/.env.
 
+### Phase 2 memory recovery
+
+- MEMORY_RECOVERY_ENABLED defaults to true at startup. app/rag/query_processor.py validates user spans in the existing single route call. app/schemas/clarification.py defines recovery-only models. No model-supplied group filters.
+- app/services/rag_service.py shares RetrievalPlan between sync and SSE. The recovery route requests at least 20 results and can rank the whole pool via rank_all. app/rag/candidate_aggregator.py returns at most 3 supported groups with 3 independent evidence chunks each. The normal generation and sources limits remain separate.
+- Only recovery responses include an optional recovery object or a recovery SSE event. frontend/src/api.js forwards it to onRecovery when provided. No UI cards or clarification state yet. Run python -m evaluation.run_candidate_eval against the local memory_zh_v1 development collection. Reports stay in data/processed/vcsum/results/.
+- No extra dependencies or database migrations. See tests/test_candidate_aggregator.py for the offline contracts.
+
 ### Evaluation
 
 - `evaluation/run_retrieval_eval.py` — production retriever runner; compares dense/BM25/hybrid modes and records index schema, fusion/prefetch and BM25 configuration in the `retrieval-eval-v1` provenance alongside `metric_semantics_version=evidence-label-v2`, dataset hash and Git state.
@@ -140,7 +147,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 216 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 232 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

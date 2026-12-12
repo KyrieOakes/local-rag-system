@@ -10,6 +10,8 @@ RAG 查询的请求/响应 Pydantic 模型。
 
 from pydantic import BaseModel, Field
 
+from app.schemas.clarification import RecoveryResult
+
 
 class Message(BaseModel):
     """单条对话消息，用于传递多轮对话历史。"""
@@ -54,3 +56,4 @@ class QueryResponse(BaseModel):
     conversation_id: str
     routing: str  # "rag" | "direct" | "greeting"
     conversation_persisted: bool = True
+    recovery: RecoveryResult | None = Field(default=None, exclude_if=lambda value: value is None)

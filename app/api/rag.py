@@ -64,6 +64,7 @@ async def rag_query_stream(payload: QueryRequest, request: Request):
     - routing: {routing, conversation_id}
     - status: {phase, state, message, elapsed_ms?, detail?, metadata?}
                                       -- factual pipeline progress
+    - recovery: optional pre-generation candidates for memory recovery only
     - token: "<string>"                -- individual answer token (JSON-encoded)
     - sources: [...SourceChunk]
     - done: {elapsed_ms, conversation_persisted}

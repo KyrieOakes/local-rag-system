@@ -23,10 +23,13 @@ import json
 import logging
 import time
 import uuid
+from dataclasses import dataclass
 
 from app.core.background_tasks import submit_background_task
 from app.core.config import settings
 from app.core.inference_coordinator import inference_coordinator
+from app.rag.candidate_aggregator import MIN_RECOVERY_WIDTH, aggregate_candidates
+from app.schemas.clarification import RecoveryQuery
 from app.rag.chain import generate_answer, generate_answer_stream
 from app.rag.context_manager import (
     ContextWindowExceededError,
@@ -82,10 +85,37 @@ def _persist_completed_exchange(
         return False
 
 
+@dataclass(frozen=True)
+class RetrievalPlan:
+    width: int
+    final_k: int
+    rerank: bool
+    recovery: RecoveryQuery | None
+
+    def should_rerank(self, count: int) -> bool:
+        return self.rerank and count > (1 if self.recovery else self.final_k)
+
+    def finish(self, ranked):
+        groups = aggregate_candidates(ranked, self.recovery) if self.recovery else None
+        return ranked[:self.final_k], groups
+
+
+def retrieval_plan(processed: dict, top_k: int) -> RetrievalPlan:
+    """Use a wide ranking for group discovery and a separate generation budget."""
+    recovery = processed.get("recovery")
+    enabled = settings.reranker_type.lower() not in ("none", "")
+    final_k = settings.reranker_final_top_k if enabled else top_k
+    width = settings.reranker_candidate_top_n if enabled else final_k
+    if recovery:
+        width = max(width, MIN_RECOVERY_WIDTH)
+    return RetrievalPlan(width, final_k, enabled, recovery)
+
+
 def _rerank_results(
     retrieval_query: str,
     retrieved_results: list,
     top_k: int,
+    rank_all: bool = False,
 ) -> list:
     """Run the configured reranker behind one stable service boundary."""
     reranker = get_reranker()
@@ -94,6 +124,7 @@ def _rerank_results(
         query=retrieval_query,
         candidates=candidates,
         top_k=top_k,
+        rank_all=rank_all,
     )
 
 
@@ -322,14 +353,8 @@ def _query_rag_impl(
     # RAG path — full pipeline
     retrieval_query = processed["rewritten_query"] or question
 
-    # Decide retrieval size: wider fetch for rerank, narrow otherwise
-    reranker_enabled = settings.reranker_type.lower() not in ("none", "")
-    final_top_k = settings.reranker_final_top_k if reranker_enabled else top_k
-    retrieval_k = (
-        settings.reranker_candidate_top_n
-        if reranker_enabled
-        else final_top_k
-    )
+    plan = retrieval_plan(processed, top_k)
+    retrieval_k, final_top_k = plan.width, plan.final_k
 
     # STEP 3 — configured dense/BM25/hybrid retrieval
     step3_start = time.perf_counter()
@@ -347,20 +372,23 @@ def _query_rag_impl(
     stage_timings["retrieval"] = step3_elapsed
     logger.info("[RAG][STEP 3] 一阶检索完成，命中 %d 条，耗时 %.3fs", len(retrieved_results), step3_elapsed)
 
-    # STEP 3.5 — Rerank (only when enabled and candidates > final top_k)
+    # STEP 3.5 — Rerank before narrowing the generation window.
     rerank_elapsed = 0.0
-    if reranker_enabled and len(retrieved_results) > final_top_k:
+    if plan.should_rerank(len(retrieved_results)):
+        rerank_k = len(retrieved_results) if plan.recovery else final_top_k
         step35_start = time.perf_counter()
         logger.info("[RAG][STEP 3.5] Rerank 开始")
         retrieved_results = _rerank_results(
             retrieval_query,
             retrieved_results,
-            final_top_k,
+            rerank_k,
+            bool(plan.recovery),
         )
         rerank_elapsed = time.perf_counter() - step35_start
         stage_timings["rerank"] = rerank_elapsed
         logger.info("[RAG][STEP 3.5] Rerank 完成，保留 %d 条，耗时 %.3fs", len(retrieved_results), rerank_elapsed)
 
+    retrieved_results, recovery = plan.finish(retrieved_results)
     documents = [document for document, _score in retrieved_results]
     generation_context_start = time.perf_counter()
     context_plan = prepare_generation_context(
@@ -408,6 +436,7 @@ def _query_rag_impl(
         conversation_id=conversation_id,
         routing=routing,
         conversation_persisted=conversation_persisted,
+        recovery=recovery,
     )
     logger.info("[RAG][STEP 6] 返回结果完成，耗时 %.3fs", time.perf_counter() - step6_start)
 
@@ -701,14 +730,8 @@ async def _query_rag_stream_impl(
     # RAG path — retrieve and stream
     retrieval_query = rewritten_query
 
-    # Decide retrieval size: wider fetch for rerank, narrow otherwise
-    reranker_enabled = settings.reranker_type.lower() not in ("none", "")
-    final_top_k = settings.reranker_final_top_k if reranker_enabled else top_k
-    retrieval_k = (
-        settings.reranker_candidate_top_n
-        if reranker_enabled
-        else final_top_k
-    )
+    plan = retrieval_plan(processed, top_k)
+    retrieval_k, final_top_k = plan.width, plan.final_k
 
     retrieval_description = settings.retrieval_mode.upper()
     if settings.retrieval_mode == "hybrid":
@@ -772,7 +795,8 @@ async def _query_rag_stream_impl(
 
     # STEP 3.5 — Rerank
     rerank_elapsed = 0.0
-    if reranker_enabled and len(retrieved_results) > final_top_k:
+    if plan.should_rerank(len(retrieved_results)):
+        rerank_k = len(retrieved_results) if plan.recovery else final_top_k
         rerank_input_count = len(retrieved_results)
         yield _status_event(
             "rerank",
@@ -780,11 +804,11 @@ async def _query_rag_stream_impl(
             "Reranking retrieved evidence…",
             detail=(
                 f"{settings.reranker_type} · {rerank_input_count} candidates"
-                f" → top {final_top_k}"
+                f" → top {rerank_k}"
             ),
             reranker=settings.reranker_type,
             input_candidates=rerank_input_count,
-            target_candidates=final_top_k,
+            target_candidates=rerank_k,
         )
         step35_start = time.perf_counter()
         logger.info("[RAG][STREAM][STEP 3.5] Rerank 开始")
@@ -793,7 +817,8 @@ async def _query_rag_stream_impl(
                 _rerank_results,
                 retrieval_query,
                 retrieved_results,
-                final_top_k,
+                rerank_k,
+                bool(plan.recovery),
             )
             retrieved_results = list(retrieved_results)
         except asyncio.CancelledError:
@@ -819,7 +844,7 @@ async def _query_rag_stream_impl(
             detail=f"Kept {len(retrieved_results)} highest-ranked chunks",
             output_candidates=len(retrieved_results),
         )
-    elif reranker_enabled:
+    elif plan.rerank:
         yield _status_event(
             "rerank",
             "skipped",
@@ -834,10 +859,15 @@ async def _query_rag_stream_impl(
         "context",
         "running",
         "Building the grounded answer context…",
-        detail=f"Budgeting {len(retrieved_results)} retrieved chunks with chat memory",
+        detail=f"Budgeting {min(final_top_k, len(retrieved_results))} retrieved chunks with chat memory",
     )
     generation_context_start = time.perf_counter()
     try:
+        if plan.recovery:
+            retrieved_results, recovery = await asyncio.to_thread(plan.finish, retrieved_results)
+            yield _sse_event("recovery", recovery.model_dump())
+        else:
+            retrieved_results, _ = plan.finish(retrieved_results)
         documents = [document for document, _score in retrieved_results]
         context_plan = await asyncio.to_thread(
             prepare_generation_context,

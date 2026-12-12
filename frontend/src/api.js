@@ -124,6 +124,7 @@ export async function deleteConversation(conversationId) {
  * @param {boolean} params.forceRag
  * @param {Object} callbacks
  * @param {function} callbacks.onRouting - ({routing, conversation_id}) => void
+ * @param {function} callbacks.onRecovery - optional grounded recall candidates
  * @param {function} callbacks.onStatus - ({phase, state, message, elapsed_ms, detail, metadata}) => void
  * @param {function} callbacks.onToken - (token: string) => void
  * @param {function} callbacks.onSources - (sources: Array) => void
@@ -184,6 +185,9 @@ export async function queryRagStream(
             switch (currentEvent) {
               case 'routing':
                 callbacks.onRouting?.(parsed);
+                break;
+              case 'recovery':
+                callbacks.onRecovery?.(parsed);
                 break;
               case 'status':
                 callbacks.onStatus?.(parsed);
