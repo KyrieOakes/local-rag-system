@@ -27,3 +27,26 @@ test("相关项目保留一个共同的回忆入口，其他卡片按自己的�
   assert.deepEqual(suggestions(data, 0, ideas).map(s => s.question), ["银行接口？", "怎样对账？"]);
   assert.equal(new Set(suggestions(data, 0).map(s => s.question)).size, 2);
 });
+
+import { customGroup, dayGroups, storedChoices, shortDate } from "../src/workspace/events.js";
+
+test("时间线保留每个日期以及未注明日期的条目", () => {
+  const rows = [{date:"2026-02-01",kind:"issue"}, {date:"2026-02-01", kind:"decision"},
+    {date:null,kind:"context"}];
+  assert.equal(dayGroups(rows, false)[0].rows[0].kind, "decision");
+  assert.equal(dayGroups(rows, true)[0].rows.length, 2);
+  assert.equal(dayGroups(rows, false)[1].rows.length, 1);
+  assert.equal(shortDate(null), "日期未注明");
+});
+
+test("个人选择必须对应当前冲突和可用记录", () => {
+  const report = { conflicts: [{id:"new", options:[{id:"x"}]}] };
+  assert.deepEqual(storedChoices(report, {new:"x", old:"y"}), {new:"x"});
+  assert.deepEqual(storedChoices(report, {new:"removed"}), {});
+});
+
+test("临时组合只引用本次目录中的文档，保留来源范围", () => {
+  const group = id => ({ name:id, topics:[], documents:[{document_id:id, version_id:"v1"}] });
+  assert.equal(customGroup([group("a")], "set-a.b"), null);
+  assert.equal(customGroup([group("a"),group("b")], "set-a.b").documents.length, 2);
+});

@@ -73,6 +73,8 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
             answer = "\n\n".join(f"「{c.quote}」" for c in decision.citations)
         return Outcome(task, result, answer, decision.citations, actions + ["ANSWER"])
     task.status = "INSUFFICIENT"
+    if decision.reason == "conflict" and decision.statements:
+        return Outcome(task, result, decision.statements[0], decision.citations, actions + ["INSUFFICIENT"])
     answer = "现有原文不足以确认你问的事实。可以补充当时讨论的业务、时间或关键词。"
     if previous and task.selected_group:
         option = next((o for o in previous.options if o.group_id == task.selected_group), None)

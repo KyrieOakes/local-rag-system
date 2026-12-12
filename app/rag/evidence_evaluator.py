@@ -13,6 +13,7 @@ from app.llm.local_llm import get_llm
 from app.rag.answer_guard import DECIDED, NEGATED, PROVISIONAL, supported_text
 from app.rag.context_manager import count_tokens
 from app.rag.prompt import EVIDENCE_PROMPT, SHORT_ANSWER_PROMPT
+from app.rag.record_facts import conflict_in_answer
 from app.schemas.clarification import CandidateEvidence, RecoveryQuery, RecoveryResult
 
 logger = logging.getLogger(__name__)
@@ -171,6 +172,25 @@ def evaluate(result: RecoveryResult, judge=None, *, rewrite=None) -> Decision:
     decision = _validate(verdict, index, query.original_query, query.known_clues)
     if decision.reason == "invalid_citation" and verdict.action in ("CLARIFY", "ANSWER"):
         return _meeting_choices(result, index) or decision
+    if decision.action == "ANSWER" and decision.reason != "requested_quote":
+        # A model may select just one of two conflicting spellings. Look only
+        # within its selected group and the material actually sent to it.
+        quoted = list(decision.citations)
+        group_id = quoted[0].group_id
+        if re.search(r"负责人|创始人|上线", query.original_query):
+            for gid, evidence in index.values():
+                if gid != group_id:
+                    continue
+                for sentence in re.split(r"[。；！？;!?\n]", evidence.content):
+                    span = sentence.strip()
+                    if re.search(r"负责人|创始人|上线", span) and _verified_quote(evidence.content, span):
+                        quoted.append(Citation(gid, evidence, span))
+        conflict = conflict_in_answer(query.original_query, quoted)
+        if conflict:
+            field, variants = conflict
+            labels = "、".join(f"「{v}」" for v in variants)
+            return Decision("INSUFFICIENT", tuple(replace(c, claim_index=None) for c in variants.values()),
+                            "conflict", (f"同一组资料里，{field}有两种说法，分别是{labels}。仅凭这些原文还不能确认，请核对出处。",))
     if decision.reason == "quote_fallback" and len(decision.citations) == 1 and rewrite is not None:
         revised = _retry_short_answer(decision, query, rewrite)
         logger.info("Short answer retry result=%s", revised.reason)

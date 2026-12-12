@@ -552,3 +552,17 @@ Host: 127.0.0.1:8001
 ```json
 {"status":"ready","ideas":{"f123456789abcdef12345678":{"topic":"银行接口","question":"银行接口遇到哪些问题？"}}}
 ```
+
+## 决策时间线与冲突核对
+
+`POST /workspace/timeline` 接收 1 至 24 份不重复的文档及版本，合计上限 60 万字符。示例仅列关键字段。资料更新或移除时返回 409，超限时返回 413。所有原文都由服务端读取。
+
+```json
+{"documents":[{"document_id":"2656df2d-190b-41eb-99e1-ace254904020","version_id":"v1"}]}
+```
+
+```json
+{"revision":"0123456789abcdef12345678","events":[{"id":"5ff061d785d0693dec00ddbb","date":"2026-03-28","date_basis":"2026-03-28","kind":"change","quote":"上线日期延期至2026年5月1日。","offset":21}],"conflicts":[],"revisions":[],"omitted":0}
+```
+
+`offset` 按服务端统一换行后的原文，以 Unicode 码位从 0 起算。`date` 可为空。`conflicts` 与 `revisions` 都携带 `field`、`id` 和 `options` 数组，选项包含事件 `id` 与提取的 `value`，已调整项额外提供 `current` 事件编号。`omitted` 是受展示上限影响而未列出的匹配数。

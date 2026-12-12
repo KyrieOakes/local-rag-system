@@ -6,6 +6,7 @@ import { documentTitle } from "../presentation";
 import { Dialog } from "./Dialog";
 import Icon from "./Icon";
 import "./DocumentPreview.css";
+import { locate } from "./locate";
 
 // Uploaded Markdown is untrusted. Do not load remote images or navigate local paths.
 const markdownComponents = {
@@ -36,7 +37,7 @@ function Markdown({ text }) {
   </>;
 }
 
-function ReadingPane({ id, format, mode, title }) {
+function ReadingPane({ id, format, mode, title, focus }) {
   const [page, setPage] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const pdf = mode === "pdf";
@@ -69,6 +70,11 @@ function ReadingPane({ id, format, mode, title }) {
     };
   }, [id, extract, pdf, attempt]);
 
+  useEffect(() => {
+    if (!page?.text || !focus?.quote) return;
+    return locate(document.querySelector("dialog.document-preview[open] .document-page"), focus, page.text);
+  }, [page, focus, mode]);
+
   if (!page) return <p className="empty" role="status">正在读取原文…</p>;
   if (page.error) return <div className="reading-error">
     <p role="alert">{page.error}</p>
@@ -82,13 +88,13 @@ function ReadingPane({ id, format, mode, title }) {
   </>;
 }
 
-export default function DocumentPreview({ document: doc, onClose }) {
+export default function DocumentPreview({ document: doc, onClose, focus }) {
   const title = documentTitle(doc.source);
   const format = doc.source.split(".").pop().toLowerCase();
   const modes = format === "pdf" ? [["pdf", "原版"], ["text", "文字版"]]
     : ["md", "markdown"].includes(format) ? [["markdown", "排版"], ["raw", "源码"]]
     : [["text", format === "docx" ? "Word 文字版" : "纯文本"]];
-  const [mode, setMode] = useState(format === "pdf" && navigator.pdfViewerEnabled === false ? "text" : modes[0][0]);
+  const [mode, setMode] = useState(format === "pdf" && (focus || navigator.pdfViewerEnabled === false) ? "text" : modes[0][0]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -111,6 +117,7 @@ export default function DocumentPreview({ document: doc, onClose }) {
 
   return (
     <Dialog title={title} className="document-preview" onClose={onClose}>
+      <style>{"::highlight(rag-focus) { color: var(--ink); background: var(--highlight); }"}</style>
       <div className="reader-tools">
         {modes.length > 1 ? <div className="reader-modes" role="group" aria-label="阅读方式">
           {modes.map(([value, label]) => <button key={value} aria-pressed={mode === value}
@@ -119,7 +126,7 @@ export default function DocumentPreview({ document: doc, onClose }) {
         <button onClick={download} disabled={saving}><Icon name="download" size={16}/>{saving ? "下载中…" : "下载原件"}</button>
       </div>
       {error && <p role="alert">{error}</p>}
-      <ReadingPane key={mode === "raw" ? "markdown" : mode} mode={mode} format={format} id={doc.document_id} title={title}/>
+      <ReadingPane key={mode === "raw" ? "markdown" : mode} mode={mode} format={format} id={doc.document_id} title={title} focus={focus}/>
     </Dialog>
   );
 }

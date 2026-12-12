@@ -55,3 +55,5 @@ pre.document-page { white-space: pre-wrap; }
   .reader-modes button { padding: 7px 12px; }
   .document-page { padding: 20px 2px 34px; }
 }
+
+.document-page .located { background: var(--tint); }

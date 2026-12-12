@@ -174,6 +174,8 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 
 - `app/api/workspace.py` exposes `GET /workspace` and `POST /workspace/ideas`. `app/services/workspace/library.py` binds samples to the active registry, original reader and versions. Only the local loopback model may make automatic background suggestions. `frontend/src/workspace/` renders the dynamic home and `#/workspace`. Revalidate after uploads/deletions.
 
+- `POST /workspace/timeline` builds at most 120 events for up to 24 selected versions. Preserve unknown dates and explicit revisions. Only compare like fields within one project or explicitly selected loose files. Browser review IDs are revision-bound and never change the files. `app/rag/record_facts.py` also checks selected-group citations in chat.
+
 ### Evaluation page
 
 - `frontend/src/evaluation/` is loaded via `#/evaluation`. The current chat and draft remain mounted. Overview and method read the checked-in aggregate snapshot. Review alone requests the matching private replay via the configured API.
@@ -186,7 +188,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 315 Python unittest cases plus 32 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 325 Python unittest cases plus 35 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

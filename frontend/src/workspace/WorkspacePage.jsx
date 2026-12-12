@@ -1,8 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import Icon from "../components/Icon";
 import { IconButton, SearchField } from "../components/Dialog";
 import { icons, kinds, matchingGroups, openGroup } from "./catalogue";
 import "./workspace.css";
+import { workspaceRequest } from "../api";
+import { customGroup, refsFor, storedChoices } from "./events";
+import { Conflicts, PickFiles, Timeline } from "./Timeline";
 
 const DocumentPreview = lazy(() => import("../components/DocumentPreview"));
 const demo = import.meta.env.VITE_WORKSPACE_DEMO === "true";
@@ -18,6 +21,7 @@ function Topics({ terms }) {
 }
 
 function Collections({ groups, onUpload }) {
+  const [selecting, setSelecting] = useState(false);
   const [kind, setKind] = useState("");
   const [query, setQuery] = useState("");
   const matches = matchingGroups(groups, kind, query);
@@ -30,7 +34,11 @@ function Collections({ groups, onUpload }) {
           <h1>工作台</h1>
           <p>{docs} 份资料 · {groups.length} 个主题{demo ? " · 独立演示库" : ""}</p>
         </div>
-        <button className="ws-primary" onClick={onUpload}><Icon name="plus" size={17}/>添加资料</button>
+        <div className="ws-buttons">
+          {docs > 1 && <button className="ws-light" onClick={() => setSelecting(true)}><Icon name="layers" size={17}/>组合查看</button>}
+          <button className="ws-primary" onClick={onUpload}><Icon name="plus" size={17}/>添加资料</button>
+        </div>
+        {selecting && <PickFiles groups={groups} onClose={() => setSelecting(false)}/>}
       </div>
       {!!groups.length && <div className="ws-toolbar">
         {types.length > 1 ? <div className="ws-options" role="group" aria-label="资料类型">
@@ -89,22 +97,86 @@ function Materials({ group, groups, onOpen, onAsk }) {
   </div>;
 }
 
-function Group({ group, groups, onAsk }) {
+function Story({ report, group, groups, onOpen, onInspect, onAsk }) {
+  const key = "rag.review." + report.revision;
+  const [choices, setChoices] = useState(() => {
+    try { return storedChoices(report, JSON.parse(localStorage.getItem(key))); }
+    catch { return {}; }
+  });
+  const [warning, setWarning] = useState("");
+  function choose(id, value) {
+    const next = { ...choices };
+    if (value) next[id] = value;
+    else delete next[id];
+    setChoices(next);
+    try {
+      if (Object.keys(next).length) localStorage.setItem(key, JSON.stringify(next));
+      else localStorage.removeItem(key);
+      setWarning("");
+    } catch { setWarning("浏览器未保存偏好，仅本次打开有效。"); }
+  }
+  return <>
+    {warning && <p role="status">{warning}</p>}
+    <div className="ws-columns">
+      <Timeline report={report} onOpen={onInspect}/>
+      <div className="ws-stack">
+        <Conflicts report={report} choices={choices} onChoose={choose} onOpen={onInspect}/>
+        <Materials group={group} groups={groups} onOpen={onOpen} onAsk={onAsk}/>
+      </div>
+    </div>
+  </>;
+}
+
+function Group({ group, groups, onAsk, onRefresh }) {
   const [preview, setPreview] = useState(null);
+  const [selecting, setSelecting] = useState(false);
+  const [loaded, setLoaded] = useState(null);
+  const { documents } = group;
+  const tooMany = documents.length > 24;
+  useEffect(() => {
+    if (tooMany) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    workspaceRequest("timeline", { documents: refsFor(documents) }, signal)
+      .then(report => { if (!signal.aborted) setLoaded({ report }); })
+      .catch(error => { if (!signal.aborted) setLoaded({ message: error.message }); });
+    return () => controller.abort();
+  }, [documents, tooMany]);
+  function open(doc) { setPreview({ doc }); }
+  function inspect(event) {
+    const doc = documents.find(d => d.document_id === event.document_id);
+    if (doc) setPreview({ doc, event });
+  }
   return <div className="ws-inner">
     <div className="ws-heading">
       <div><h1>{group.name}</h1><Topics terms={group.topics}/></div>
+      <div className="ws-buttons">
+        <button className="ws-light" onClick={() => setSelecting(true)}><Icon name="layers" size={16}/>选择资料</button>
+      </div>
     </div>
-    <Materials group={group} groups={groups} onOpen={setPreview} onAsk={onAsk}/>
+    {tooMany || loaded?.message ?
+      <div className="ws-stack">
+        <div className="ws-card ws-panel" role="status">
+          <p>{tooMany ? "一次可以梳理 24 份资料，请选择你想关注的几份。" : loaded.message}</p>
+          <div className="ws-buttons">
+            <button className="ws-link" onClick={() => setSelecting(true)}>重新选择</button>
+            <button className="ws-link" onClick={onRefresh}>刷新工作台</button>
+          </div>
+        </div>
+        <Materials group={group} groups={groups} onOpen={open} onAsk={onAsk}/>
+      </div> : !loaded ? <p role="status">正在核对记录日期与出处…</p> :
+        <Story key={loaded.report.revision} report={loaded.report} group={group} groups={groups}
+          onAsk={onAsk} onOpen={open} onInspect={inspect}/>}
+    {selecting && <PickFiles groups={groups} initial={tooMany ? [] : documents} onClose={() => setSelecting(false)}/>}
     {preview && <Suspense fallback={<p role="status">正在打开原文…</p>}>
-      <DocumentPreview document={preview} onClose={() => setPreview(null)}/>
+      <DocumentPreview document={preview.doc} focus={preview.event} onClose={() => setPreview(null)}/>
     </Suspense>}
   </div>;
 }
 
 export default function WorkspacePage({ sideButton, themeButton, onBack, onAsk, onUpload, onRefresh,
   catalogue, groupId }) {
-  const group = catalogue.groups?.find(item => item.id === groupId);
+  const group = catalogue.groups?.find(item => item.id === groupId) || customGroup(catalogue.groups || [], groupId);
   return <>
     <header className="topbar">
       {sideButton}
@@ -118,7 +190,7 @@ export default function WorkspacePage({ sideButton, themeButton, onBack, onAsk, 
       {catalogue.loading ? <div role="status" className="ws-blank">正在整理资料…</div> :
         catalogue.error ? <div className="ws-blank" role="alert">无法打开工作台，请检查后端服务。
           <button className="ws-link" onClick={onRefresh}>重试</button></div> :
-          group ? <Group key={group.revision} group={group} groups={catalogue.groups} onAsk={onAsk}/> :
+          group ? <Group key={group.revision} group={group} groups={catalogue.groups} onAsk={onAsk} onRefresh={onRefresh}/> :
             groupId ? <div className="ws-blank">这组资料已更新或移除。
               <button className="ws-link" onClick={() => openGroup()}>查看全部主题</button></div> :
               <Collections groups={catalogue.groups} onUpload={onUpload}/>}
