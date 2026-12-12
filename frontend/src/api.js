@@ -9,11 +9,13 @@
  * - queryRag({question, conversationId, history, forceRag}) — POST /rag/query，发送 RAG 查询
  * - listDocuments() — GET /documents，列出已索引文档
  * - documentContent(id) — GET /documents/{id}/content，读取已索引原件或文字
+ * - deleteDocuments(entries) — POST /documents/delete-batch，按编号和预期版本批量删除
  * - deleteDocument(identifier) — DELETE /documents/{document_id_or_source}，删除文档
  *
  * 所有请求通过 axios 实例发送，baseURL 统一配置。
  */
 import axios from 'axios';
+import { uploadForm } from './importPlan.js';
 
 export const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
@@ -70,35 +72,49 @@ export async function uploadDocuments(entries, { batchSize = 20, onProgress } = 
       ? entry
       : { file: entry, relativePath: entry.webkitRelativePath || entry.name }
   ));
+  const batchId = crypto.randomUUID();
   const results = [];
-
+  let recorded = true;
   for (let offset = 0; offset < candidates.length; offset += batchSize) {
     const batch = candidates.slice(offset, offset + batchSize);
-    const formData = new FormData();
-    for (const entry of batch) {
-      formData.append('files', entry.file);
-      formData.append('relative_paths', entry.relativePath);
-    }
-
+    const form = uploadForm(batch, batchId, offset, candidates.length);
     try {
-      const res = await api.post('/documents/upload-batch', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      });
-      results.push(...res.data.results);
+      const { data } = await api.post('/documents/upload-batch', form);
+      if (data.results?.length !== batch.length) throw new Error("上传结果不完整");
+      if (data.batch_id !== batchId) recorded = false;
+      results.push(...data.results);
     } catch (error) {
-      error.uploadResults = [...results];
+      error.uploadResults = results;
       throw error;
     }
-
-    onProgress?.({
-      completed: Math.min(offset + batch.length, candidates.length),
-      total: candidates.length,
-    });
+    onProgress?.({ completed: results.length, total: candidates.length });
   }
+  return { results, batchId: recorded ? batchId : null };
+}
 
-  return { results };
+export async function deleteDocuments(docs, onProgress) {
+  const results = [];
+  for (let offset = 0; offset < docs.length; offset += 100) {
+    const documents = docs.slice(offset, offset + 100).map(({ document_id, version_id }) => (
+      { document_id, version_id }
+    ));
+    try {
+      const { data } = await api.post('/documents/delete-batch', { documents });
+      if (data.results?.length !== documents.length ||
+          data.results.some((r, i) => r.document_id !== documents[i].document_id)) {
+        throw new Error("删除结果不完整");
+      }
+      results.push(...data.results);
+    } catch {
+      // A lost response may have committed on the server. Never replay a
+      // destructive request automatically or silently continue the next one.
+      return results.concat(docs.slice(offset).map(doc => ({
+        document_id: doc.document_id, status: "error", error: "未确认删除结果，请刷新后核对。",
+      })));
+    }
+    onProgress?.(results.length);
+  }
+  return results;
 }
 
 export async function queryRag({ question, conversationId, history, forceRag, feedback }) {

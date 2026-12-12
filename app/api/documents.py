@@ -11,9 +11,13 @@ from uuid import UUID
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from fastapi.responses import Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.rag.ingestion.ingest_pipeline import UploadConflict
+from app.services.upload_receipts import record_upload
 
 from app.services.document_reader import DocumentReadError, read_document
-from app.services.document_service import delete_document, list_documents
+from app.services.document_service import delete_batch, delete_document, list_documents
 from app.services.ingestion_service import ingest_document, ingest_documents
 from app.utils.file_utils import (
     UploadTooLargeError,
@@ -35,25 +39,45 @@ async def _cleanup_failed_upload(file_path: str | None) -> None:
         logger.exception("Failed to clean up upload file %s", file_path)
 
 
+async def _receipt(results, **options):
+    # Ingestion may already have committed. A receipt error must never cause
+    # cleanup of a valid original or a duplicate retry of the whole batch.
+    try:
+        return await asyncio.to_thread(record_upload, results, **options)
+    except Exception:
+        logger.exception("Could not record upload receipt")
+        return None
+
+
 @router.post("/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(file: UploadFile = File(...), expected_version: str = Form("new")):
     try:
         file_path = await save_upload_file(file)
     except UploadTooLargeError as error:
+        await _receipt([{"status": "error"}])
         raise HTTPException(status_code=413, detail=str(error))
     except ValueError as error:
+        await _receipt([{"status": "error"}])
         raise HTTPException(status_code=400, detail=str(error))
     except Exception:
+        await _receipt([{"status": "error"}])
         logger.exception("Failed to save uploaded file %s", file.filename)
         raise HTTPException(status_code=500, detail="Document upload failed")
 
     try:
-        return await asyncio.to_thread(
+        result = await asyncio.to_thread(
             ingest_document,
             file_path=file_path,
             original_filename=file.filename,
+            **({"expected_version": expected_version} if expected_version != "new" else {}),
         )
+        return {**result, "batch_id": await _receipt([result])}
+    except UploadConflict:
+        await _cleanup_failed_upload(file_path)
+        await _receipt([{"status": "error"}])
+        raise HTTPException(status_code=409, detail="文件路径已存在或版本已变更，请重新选择处理方式。")
     except Exception:
+        await _receipt([{"status": "error"}])
         logger.exception("Document ingestion failed for %s", file.filename)
         await _cleanup_failed_upload(file_path)
         raise HTTPException(status_code=500, detail="Document ingestion failed")
@@ -63,7 +87,19 @@ async def upload_document(file: UploadFile = File(...)):
 async def upload_documents_batch(
     files: List[UploadFile] = File(...),
     relative_paths: List[str] | None = Form(default=None),
+    expected_versions: List[str] | None = Form(default=None),
+    copy_sources: List[str] | None = Form(default=None),
+    batch_id: UUID | None = Form(default=None),
+    offset: int = Form(0, ge=0, le=1000000),
+    total: int | None = Form(default=None, ge=1, le=1000000),
 ):
+    for field in (expected_versions, copy_sources):
+        if field is not None and len(field) != len(files):
+            raise HTTPException(status_code=400, detail="每个文件需要一条处理策略。")
+    if (offset or total is not None) and (
+        batch_id is None or total is None or offset + len(files) > total
+    ):
+        raise HTTPException(status_code=400, detail="批次位置无效，请重新选择文件。")
     if relative_paths is not None and len(relative_paths) != len(files):
         raise HTTPException(
             status_code=400,
@@ -84,6 +120,13 @@ async def upload_documents_batch(
                 requested_path,
                 original_filename=file.filename,
             )
+            copy_from = None
+            expected = expected_versions[index] if expected_versions is not None else "new"
+            if copy_sources and copy_sources[index] not in ("", "-"):
+                copy_from = normalize_upload_relative_path(copy_sources[index])
+                if (expected != "new" or copy_from.rpartition("/")[0] != logical_path.rpartition("/")[0]
+                        or copy_from.rsplit(".", 1)[-1].lower() != logical_path.rsplit(".", 1)[-1].lower()):
+                    raise ValueError("另存文件只能保留原来的文件夹和格式。")
         except ValueError as error:
             results[index] = {
                 "filename": requested_path or file.filename,
@@ -132,6 +175,8 @@ async def upload_documents_batch(
                 "file_path": file_path,
                 "original_filename": file.filename,
                 "relative_path": logical_path,
+                **({"expected_version": expected} if expected_versions is not None else {}),
+                **({"copy_from": copy_from} if copy_from else {}),
             }
         )
 
@@ -158,7 +203,36 @@ async def upload_documents_batch(
             if result.get("status") == "error":
                 await _cleanup_failed_upload(str(item["file_path"]))
 
-    return {"results": [result for result in results if result is not None]}
+    completed = [result for result in results if result is not None]
+    batch = await _receipt(completed, batch_id=batch_id, offset=offset, total=total)
+    return {"batch_id": batch, "results": completed}
+
+
+class DeleteRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    document_id: UUID
+    version_id: str = Field(min_length=1, max_length=128)
+
+
+class DeleteSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    documents: list[DeleteRef] = Field(min_length=1, max_length=100)
+
+    @field_validator("documents")
+    @classmethod
+    def unique(cls, docs):
+        if len({doc.document_id for doc in docs}) != len(docs):
+            raise ValueError("请勿重复删除同一个文件。")
+        return docs
+
+
+@router.post("/delete-batch")
+def remove_documents(selection: DeleteSelection):
+    try:
+        return {"results": delete_batch([(str(d.document_id), d.version_id) for d in selection.documents])}
+    except Exception:
+        logger.exception("Failed to start batch deletion")
+        raise HTTPException(status_code=500, detail="暂时无法删除，请刷新后重试。")
 
 # 列出 全部上传文件
 @router.get("")

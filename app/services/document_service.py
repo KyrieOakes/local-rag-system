@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any
 
@@ -15,16 +16,22 @@ from app.rag.ingestion.bulk_writer import (
     list_indexed_documents,
 )
 from app.rag.ingestion.checksum_store import ChecksumStore
+from app.rag.ingestion.ingest_pipeline import _ingestion_lock
 from app.utils.file_utils import remove_upload_file
 
 
 def list_documents() -> list[dict]:
     """List indexed logical documents, including stable IDs for new records."""
     documents = list_indexed_documents(settings.qdrant_collection)
-    return [
-        {key: value for key, value in document.items() if key != "legacy"}
-        for document in documents
-    ]
+    current = {row["document_id"]: row for row in ChecksumStore().current_records(settings.qdrant_collection)}
+    result = []
+    for indexed in documents:
+        item = {key: value for key, value in indexed.items() if key != "legacy"}
+        record = current.get(item.get("document_id"))
+        if record and record["source"] == item["source"]:
+            item.update(version_id=record["version_id"], origin=record["origin"])
+        result.append(item)
+    return result
 
 
 def _looks_like_document_id(value: str) -> bool:
@@ -86,9 +93,10 @@ def _delete_registered_document(
                 previous_stored_path,
                 collection,
             )
-        remove_upload_file(previous_stored_path)
+        if record.get("origin") != "directory":
+            remove_upload_file(previous_stored_path)
 
-    file_deleted = remove_upload_file(record["stored_path"])
+    file_deleted = record.get("origin") != "directory" and remove_upload_file(record["stored_path"])
     state_deleted = store.delete_document(record["document_id"], collection)
     return {
         "document_id": record["document_id"],
@@ -101,6 +109,33 @@ def _delete_registered_document(
 
 
 def delete_document(identifier: str) -> dict:
+    with _ingestion_lock:
+        return _delete_document(identifier)
+
+
+def delete_batch(references: list[tuple[str, str]]) -> list[dict]:
+    """Delete exact active versions only. Never fall back to filename matching."""
+    collection = settings.qdrant_collection
+    store = ChecksumStore()
+    results = []
+    for key, version in references:
+        try:
+            with _ingestion_lock:
+                row = store.get_by_document_id(key, collection)
+                if not row:
+                    result = {"status": "not_found", "error": "文档已移除。"}
+                elif not version or version != row["version_id"]:
+                    result = {"status": "changed", "error": "文档已更新，已保留新版。请刷新后重新选择。"}
+                else:
+                    result = _delete_registered_document(row, store)
+        except Exception:
+            logging.getLogger(__name__).exception("Batch deletion failed for %s", key)
+            result = {"status": "error", "error": "删除未完成，请刷新列表后重试。"}
+        results.append({"document_id": key, **result})
+    return results
+
+
+def _delete_document(identifier: str) -> dict:
     """Delete by stable document ID, or by an unambiguous legacy source.
 
     Source-based compatibility never guesses among multiple same-name paths.

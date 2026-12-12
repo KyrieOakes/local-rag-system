@@ -19,7 +19,7 @@ export function Dialog({ title, children, onClose, busy = false, className = "",
   }, []);
   return (
     <dialog className={`sheet ${className}`} ref={ref} aria-label={title} onKeyDown={onKeyDown}
-      onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}
+      onCancel={event => { event.preventDefault(); event.stopPropagation(); if (!busy) onClose(); }}
       onClick={event => { if (event.target === ref.current && !busy) onClose(); }}>
       <section>
         <header className="sheet-title">

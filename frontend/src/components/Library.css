@@ -1,0 +1,111 @@
+.sheet.managed, .sheet.import-sheet { width: min(602px, calc(100vw - 30px)); }
+.sheet.managed .search { min-width: 0; }
+.sheet.managed .sheet-scroll { max-height: 53dvh; }
+.sheet .flat-action, .doc-folder button, .selection-bar button {
+  padding: 7px 3px;
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 520;
+  flex-shrink: 0;
+}
+.sheet .flat-action:hover, .doc-folder button:hover, .selection-bar button:hover { text-decoration: underline; }
+.selection-bar, .selection-report, .doc-folder, .import-notice-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13px;
+}
+.selection-bar, .selection-report, .import-notice {
+  color: var(--label);
+  background: var(--tint);
+  padding: 9px 13px;
+  margin-top: 12px;
+  border-radius: 14px;
+}
+.selection-bar button { padding-block: 3px; }
+.selection-report { align-items: flex-start; }
+.selection-report details { max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; }
+.selection-report summary { color: var(--danger); }
+.selection-report .icon-btn { width: 23px; height: 23px; }
+.managed .doc-folder { min-height: 32px; font-size: 13px; color: var(--muted); }
+.doc-folder span { overflow-wrap: anywhere; }
+.doc-folder button { font-size: 12px; }
+.managed .file-row { border-radius: 11px; }
+.managed .file-row.picked { background: var(--tint); border-color: transparent; }
+.managed .file-open { border-radius: 11px; }
+.managed label.file-open { display: flex; align-items: center; cursor: pointer; padding-inline: 10px; }
+.managed input[type=checkbox] {
+  appearance: none;
+  cursor: pointer;
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
+  border: 1.4px solid var(--muted);
+  border-radius: 50%;
+}
+.managed input[type=checkbox]:checked {
+  background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 20 20'%3E%3Cpath d='M4.5 10l3.7 3.7 7.4-8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center no-repeat;
+  border-color: var(--primary);
+}
+.managed input[type=checkbox]:disabled { opacity: .35; cursor: not-allowed; }
+.remove-confirm p { font-size: 14px; line-height: 1.7; }
+.remove-confirm .sheet-scroll { margin: 16px 0 0; max-height: 35dvh; padding: 7px 13px; border-radius: 14px; background: var(--soft); }
+.remove-confirm li { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 7px 0; overflow-wrap: anywhere; }
+.remove-confirm li svg { color: var(--muted); flex: none; }
+.import-sheet .drop-area.compact { display: flex; flex-flow: row wrap; gap: 8px; padding: 14px; justify-content: space-between; }
+.import-sheet .compact strong { font-size: 14px; }
+.import-sheet .compact > div { margin: 0; }
+.import-notice { line-height: 1.6; font-size: 14px; padding: 13px 15px; }
+.import-notice:first-child { margin-top: 0; }
+.import-notice strong { color: var(--ink); font-weight: 560; }
+.import-notice p { font-size: 13px; margin-top: 3px; }
+.import-sheet .import-notice .flat-action { font-size: 13px; padding: 4px 0 0; }
+.import-row .failed { color: var(--danger); }
+.import-sheet .upload-policy {
+  border: 1px solid var(--edge);
+  background: var(--solid);
+  color: var(--blue);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px;
+  max-width: 43%;
+  cursor: pointer;
+}
+.import-sheet progress { margin-top: 14px; }
+.import-sheet .summary-note { font-size: 12px; color: var(--muted); margin-top: 14px; }
+.import-sheet footer { flex-wrap: wrap; }
+.file-drop-shade {
+  z-index: 120;
+  pointer-events: none;
+  position: fixed;
+  inset: 22px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--blue);
+  font-size: 19px;
+  font-weight: 570;
+  border-radius: 28px;
+  background: var(--panel);
+  backdrop-filter: blur(18px);
+  border: 2px dashed var(--blue);
+}
+@media (max-width: 540px) {
+  .sheet.managed > section, .sheet.import-sheet > section { padding: 18px; }
+  .sheet.managed .sheet-toolbar { gap: 4px; }
+  .sheet.import-sheet footer { gap: 8px; margin-top: 15px; }
+  .sheet.import-sheet .drop-area { padding: 23px 9px; }
+  .sheet.import-sheet .compact strong { display: none; }
+  .sheet.import-sheet .compact { justify-content: center; padding: 8px 0; }
+  .sheet.import-sheet :is(.secondary,.primary) { font-size: 13px; padding: 10px 12px; }
+  .import-sheet .import-row { gap: 7px; }
+  .import-row > svg { display: none; }
+  .import-row .icon-btn { width: 28px; height: 30px; }
+  .import-notice { padding: 10px 12px; }
+  .import-notice-row { gap: 8px; }
+  .managed .search { padding: 10px; gap: 6px; }
+}

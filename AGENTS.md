@@ -108,16 +108,20 @@ The ingestion pipeline fingerprint includes collection, embedding endpoint/model
 - `app/rag/ingestion/ingest_pipeline.py` — scan → identity/version → load/split → embed → new Qdrant version → atomic registry activation/cleanup enqueue → idempotent predecessor cleanup; explicit upload batches can use bounded independent-document workers while the outer lifecycle lock remains held; exact rollback, pending-cleanup retry, legacy upload adoption and safe removed-file reconciliation.
 - `app/utils/file_utils.py` — async-offloaded bounded upload writes/content checks, UUID storage, extension/content/relative-path validation and deletion restricted to `data/raw`.
 
-Standalone upload identity is the normalized original filename. Folder upload identity is the normalized browser relative path, so `backend/README.md` and `frontend/README.md` remain distinct while reuploading the same relative path replaces that logical document. Relative paths are metadata/identity only; bytes remain under UUID names in `data/raw`. Directory CLI identity is the canonical path. Qdrant and SQLite do not share a transaction; the code writes the new Qdrant version first, atomically activates it with a durable SQLite cleanup record, then retries predecessor cleanup. This is a local saga, not distributed ACID.
+Standalone upload identity is the normalized original filename. Folder upload identity is the normalized browser relative path, so `backend/README.md` and `frontend/README.md` remain distinct and a replacement now requires the current version on HTTP uploads. Default collisions are guarded, and an unchanged upload reuses the registered original. Relative paths are metadata/identity only; bytes remain under UUID names in `data/raw`. Directory CLI identity is the canonical path. Qdrant and SQLite do not share a transaction; the code writes the new Qdrant version first, atomically activates it with a durable SQLite cleanup record, then retries predecessor cleanup. This is a local saga, not distributed ACID.
+
+- `app/services/upload_receipts.py` stores 32 recent batches per collection in SQLite `upload_receipts`. A submitted position maps to an exact ID and version or failure. Do not backfill from filesystem timestamps, older batches or directory scans.
+- `POST /documents/delete-batch` accepts 1–100 distinct document IDs with expected versions. Validate within the in-process ingestion lock. Never fall back to matching by path for a bulk action. Keep directory originals.
 
 ### Frontend
 
 - `frontend/src/App.jsx` — responsive shell, theme and sidebar preferences, shortcuts, document count and current chat model. `presentation.js` formats labels, history and document names. Only the local Splash ID `local/UD-Q4_K_M` maps to `本地-Qwen4`. Cloud labels preserve the configured model ID.
 - `frontend/src/useChat.js` — conversation lifecycle, server recovery, abortable SSE, pending clarification and client message tail.
-- `frontend/src/components/` — Composer (prompt suggestions, IME, smart/forced retrieval and `@rag`), Thread (Markdown, steps, warnings and statement-specific source actions), Sidebar (groups and search), Library (folder preview, batch results and stable-ID deletion), Settings (appearance and dependency readiness), Dialog and Icon.
+- `frontend/src/components/` — Composer (prompt suggestions, IME, smart/forced retrieval and `@rag`), Thread (Markdown, steps, warnings and statement-specific source actions), Sidebar (groups and search), Upload (folder preview and batch results), Library (version-checked selection and deletion), Settings (appearance and dependency readiness), Dialog and Icon.
 - `frontend/src/components/Library.jsx` opens the lazy `DocumentPreview.jsx` and its CSS. The authenticated Blob request in api.js supports local PDF display, plain text, download and Markdown with react-markdown plus remark-gfm. Raw HTML and embedded images are disabled.
 - `frontend/src/clarification.js` — match statements, order readable excerpts, build invitations and split literal quotes. `components/SourceReader.jsx` and `SourceReader.css` provide the latest answer invitation, compact history actions and a native dialog with a mobile bottom sheet. `CopyButton.jsx` handles answer, quote and excerpt copying. The reader uses existing sources without another API request.
 - `frontend/src/folderUpload.js` — asynchronous File System Access/WebKit directory traversal, extension/system-file filtering and relative-path duplicate detection.
+- `frontend/src/importPlan.js`, `components/Upload.jsx` and `components/Library.css` handle NFC collision planning, copy/skip/guarded replacement, import results and retry. Snapshot drag handles before the first await. Preserve all original names when allocating suffixes. Never automatically retry destructive operations.
 - `frontend/src/streamPresentation.js` — stable phase updates including warnings, failed-stage marking, elapsed-time extraction and chunk-to-document Source tag grouping.
 - `frontend/src/api.js` — configurable `VITE_API_BASE_URL`, optional API key, sequential 20-file multipart upload batches with relative-path manifests, Axios JSON calls and abortable fetch/SSE reader.
 - `frontend/src/App.css` — light/dark themes, responsive layout, dialogs and reduced-motion/transparency/contrast preferences. Raw evidence, user text and code preserve formatting.
@@ -204,7 +208,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 368 Python unittest cases plus 51 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 377 Python unittest cases plus 59 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

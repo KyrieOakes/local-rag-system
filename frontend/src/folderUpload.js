@@ -14,7 +14,9 @@ function normalizeClientRelativePath(path, fallbackName = "") {
     .replaceAll("\\", "/");
   const segments = normalized.split("/");
   if (
-    !normalized ||
+    !normalized || /\p{Cc}/u.test(normalized) || /^[a-z]:/i.test(normalized) ||
+    Array.from(normalized).length > 1024 || segments.length > 64 ||
+    segments.some(part => Array.from(part).length > 255) ||
     normalized.startsWith("/") ||
     segments.some((segment) => !segment || segment === "." || segment === "..")
   ) {
@@ -29,7 +31,7 @@ function extensionOf(path) {
   return dotIndex >= 0 ? basename.slice(dotIndex).toLowerCase() : "";
 }
 
-export function prepareUploadEntries(entries, existingEntries = []) {
+export function prepareUploadEntries(entries, existingEntries = [], { keepCollisions = false } = {}) {
   const accepted = [];
   const skipped = [];
   const knownPaths = new Set(
@@ -43,7 +45,7 @@ export function prepareUploadEntries(entries, existingEntries = []) {
     );
     const displayPath = relativePath || entry.relativePath || entry.file?.name || "未知文件";
     if (!entry.file || !relativePath) {
-      skipped.push({ relativePath: displayPath, reason: "路径不安全或无效" });
+      skipped.push({ relativePath: displayPath, reason: entry.reason || "路径不安全或过长" });
       continue;
     }
 
@@ -62,7 +64,7 @@ export function prepareUploadEntries(entries, existingEntries = []) {
       continue;
     }
 
-    if (knownPaths.has(relativePath)) {
+    if (!keepCollisions && knownPaths.has(relativePath)) {
       skipped.push({ relativePath, reason: "相对路径重复" });
       continue;
     }
@@ -126,46 +128,43 @@ async function walkWebkitEntry(entry, parentPath, entries) {
   }
 }
 
+function snapshot(item, fallback) {
+  // All accessors must run during the drop event. The browser revokes access
+  // to the transfer once we yield, even while reading the first directory.
+  const capture = fn => {
+    try { return fn(); } catch { return null; }
+  };
+  return {
+    handle: Promise.resolve(capture(() => item.getAsFileSystemHandle?.())).catch(() => null),
+    entry: capture(() => item.webkitGetAsEntry?.()),
+    file: capture(() => item.getAsFile?.()) || fallback,
+  };
+}
+
+async function readDroppedItem({ handle, entry, file }) {
+  const modern = await handle;
+  for (const [root, walk] of [[modern, walkFileSystemHandle], [entry, walkWebkitEntry]]) {
+    if (!root) continue;
+    const files = [];
+    try {
+      await walk(root, "", files);
+      return files.length ? files : [{ relativePath: root.name, reason: "空文件夹" }];
+    } catch {
+      // Discard the incomplete walk before trying a different API.
+    }
+  }
+  if (file && !entry?.isDirectory && modern?.kind !== "directory") return collectInputEntries([file]);
+  return [{ relativePath: modern?.name || entry?.name || file?.name, reason: "无法读取，请重新选择" }];
+}
+
 export async function collectDroppedEntries(dataTransfer) {
+  const files = Array.from(dataTransfer?.files || []);
+  const items = Array.from(dataTransfer?.items || []).filter(item => item.kind === "file");
+  if (!items.length) return collectInputEntries(files);
+  const snapshots = items.map((item, i) => snapshot(item, files[i]));
   const entries = [];
-  const items = Array.from(dataTransfer?.items || []).filter(
-    (item) => item.kind === "file",
-  );
-
-  for (const item of items) {
-    let handled = false;
-
-    if (typeof item.getAsFileSystemHandle === "function") {
-      try {
-        const handle = await item.getAsFileSystemHandle();
-        if (handle) {
-          await walkFileSystemHandle(handle, "", entries);
-          handled = true;
-        }
-      } catch {
-        // The WebKit entry fallback below covers browsers without permission.
-      }
-    }
-
-    if (!handled && typeof item.webkitGetAsEntry === "function") {
-      const entry = item.webkitGetAsEntry();
-      if (entry) {
-        await walkWebkitEntry(entry, "", entries);
-        handled = true;
-      }
-    }
-
-    if (!handled) {
-      const file = item.getAsFile();
-      if (file) entries.push({ file, relativePath: file.name });
-    }
+  for (const item of snapshots) {
+    for (const entry of await readDroppedItem(item)) entries.push(entry);
   }
-
-  if (entries.length === 0) {
-    entries.push(...collectInputEntries(dataTransfer?.files));
-  }
-
-  return entries.sort((left, right) =>
-    left.relativePath.localeCompare(right.relativePath),
-  );
+  return entries.sort((a, b) => (a.relativePath || "").localeCompare(b.relativePath || ""));
 }

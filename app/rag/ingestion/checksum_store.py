@@ -157,6 +157,20 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS upload_receipts (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                collection_name TEXT NOT NULL,
+                batch_id TEXT NOT NULL,
+                part INTEGER NOT NULL,
+                submitted INTEGER NOT NULL,
+                result_count INTEGER NOT NULL,
+                refs TEXT NOT NULL,
+                UNIQUE(collection_name, batch_id, part)
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_upload_receipts_recent "
+                     "ON upload_receipts(collection_name, seq)")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS document_cleanup_queue (

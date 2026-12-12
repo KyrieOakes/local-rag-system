@@ -84,7 +84,7 @@ file=<binary>
 }
 ```
 
-单文件上传以 NFC 规范化的原文件名为逻辑身份。同名同内容再次上传会返回 `status=up_to_date`、`change_type=unchanged`，并清理本次新建的临时 UUID 文件；同名但内容变化被视为新版本。响应不会暴露服务端 UUID 存储路径。
+单文件上传按 NFC 规范化的文件名确定身份。返回值另含 `version_id` 和 `batch_id`。默认 `expected_version=new`，同名且内容和管线配置相同时返回 `up_to_date`。已有不同内容时响应 409，只有在表单里传入当前 `expected_version` 才会替换。响应不暴露服务端存储路径。
 
 `cleanup_pending=true` 表示新版本已经激活，但旧版本清理失败并留在 SQLite 持久化队列等待下次幂等重试；此时不会回滚已经激活的新版本。
 
@@ -109,13 +109,18 @@ relative_paths=project/frontend/README.md
 
 `relative_paths` 如果出现，数量必须与 `files` 完全相同，否则返回 400。每个路径必须是 NFC 规范化后的安全相对路径，末段必须与对应 `UploadFile.filename` 一致。绝对路径、`..`、驱动器前缀、空路径段、过长或过深路径会被逐文件拒绝。逻辑路径只用于 source/身份，服务端存储仍使用 `data/raw` 下的 UUID 文件。
 
-文件按顺序处理，一个失败不阻止后续文件：
+可选的 `expected_versions` 和 `copy_sources` 都与 `files` 逐项对齐。前者为 `new` 或用户确认的旧版本编号。后者为 `-` 或另存时的同目录同格式原始逻辑路径，用于复用相同内容。另存时 multipart 文件名必须与目标路径末段一致。不同内容的旧版本默认保留。路径冲突返回单项 `status=error` 和 `code=conflict`。
+
+浏览器将一次操作拆成多次请求时发送相同的 UUID `batch_id`、从零开始的 `offset` 和整个操作的 `total`。每段位置互不重叠。结果按提交顺序返回，允许部分成功。若批次记录写入失败则 `batch_id` 为空，已激活的文件仍保留。
+
 
 ```json
 {
+  "batch_id": "fd5f8097-acde-4cfe-a7d3-e2963a591f6a",
   "results": [
     {
       "status": "indexed",
+      "version_id": "1df0...",
       "document_id": "0de2d27e-...",
       "filename": "project/backend/README.md",
       "source": "project/backend/README.md",
@@ -130,7 +135,7 @@ relative_paths=project/frontend/README.md
 }
 ```
 
-批量端点用逐文件 `status` 表示路径、格式、大小、内容或摄取失败，因此有效 multipart 请求通常返回 200。结果顺序与请求文件顺序一致。前端会先忽略不支持扩展名、系统文件和重复相对路径，但后端仍会重新校验，不信任客户端过滤。
+批量端点用逐文件 `status` 表示路径、格式、大小、内容或摄取失败，因此有效 multipart 请求通常返回 200。结果顺序与请求文件顺序一致。前端会过滤不支持的文件，重名路径先供用户选择。后端会独立校验并拒绝同一请求内仍重复的目标路径。
 
 服务端以 `UPLOAD_INGESTION_CONCURRENCY` 限制一个请求内的并行文档数，并以进程级 `EMBEDDING_MAX_CONCURRENCY` 限制所有上传共享的 embedding HTTP 并发；这两个值不是无界线程数。
 
@@ -147,7 +152,23 @@ relative_paths=project/frontend/README.md
 ]
 ```
 
-旧索引没有稳定 ID 时，`document_id` 可能为 `null`。
+旧索引没有稳定 ID 时，`document_id` 可能为 `null`。当前登记项另有 `version_id` 和 `origin`（`upload` 或 `directory`）。仅可批量操作能核对版本的项目。
+
+### `POST /documents/delete-batch`
+
+请求提供 1 至 100 个不重复的 UUID 及预期版本。多传路径、缺少版本或 ID 重复时返回 422，整批不执行。
+
+```json
+{"documents":[{"document_id":"230a6c86-f818-5d0c-9323-0fb80c67145c","version_id":"v1"}]}
+```
+
+服务端在生命周期锁内逐项核对。响应示例为已更新的文件。
+
+```json
+{"results":[{"document_id":"230a6c86-f818-5d0c-9323-0fb80c67145c","status":"changed","error":"文档已更新，已保留新版。请刷新后重新选择。"}]}
+```
+
+`deleted` 表示移除成功，`not_found` 表示已不存在，`error` 表示本项失败。目录扫描项保留外部原件。状态逐项返回，不保证整批回滚。
 
 ### `GET /documents/{document_id}/content`
 

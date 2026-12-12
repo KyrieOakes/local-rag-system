@@ -56,7 +56,7 @@ def normalize_upload_relative_path(
     """
     raw_path = relative_path or original_filename or ""
     normalized = unicodedata.normalize("NFC", str(raw_path)).replace("\\", "/")
-    if not normalized or "\0" in normalized:
+    if not normalized or any(unicodedata.category(c) == "Cc" for c in normalized):
         raise ValueError("Uploaded file must have a valid relative path")
     if len(normalized) > MAX_UPLOAD_RELATIVE_PATH_LENGTH:
         raise ValueError("Uploaded relative path is too long")

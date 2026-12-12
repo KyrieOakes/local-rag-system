@@ -32,10 +32,10 @@
 | 检索与精排 | 兼容旧 dense collection；可选 BM25、dense+BM25 RRF/DBSF 融合与 Cross-Encoder | Hybrid 默认关闭，需新 collection 重建并用评估证明收益 |
 | 对话上下文 | SQLite 原文、完整 turn 双上限 Sliding Window、待压缩缓冲、结构化滚动摘要、客户端尾部对账、统一 token 预算 | 离线 tokenizer 是保守估算；尚无跨会话用户画像 |
 | 流式输出 | SSE 真实阶段 start/complete/warning、耗时、候选数、上下文 token、token/sources/error/done；前端实时流水线 | SSE 开始后不能再修改 HTTP 状态码 |
-| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、文件夹上传、浅色和深色外观 | 支持标题和末轮出处搜索，暂未检索完整会话正文 |
+| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、批量导入、重名预览、批量删除、浅色和深色外观 | 支持标题和末轮出处搜索，暂未检索完整会话正文 |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 368 项 Python 测试、51 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
+| 质量保障 | 377 项 Python 测试、59 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
 
 ## 架构
 
@@ -183,18 +183,21 @@ SQLite 原子激活新 version
 
 目录摄取还会把“本次扫描中已经消失、且注册路径确实位于该扫描根目录内”的文档从 Qdrant 和注册表中清理，防止越界误删。
 
-### 文件夹上传与同名文件
+### 批量上传、重名和删除
 
-前端可直接拖入文件夹，通过 File System Access API 异步递归遍历，并为 WebKit directory entry 提供回退。不支持的扩展名、系统文件和重复相对路径只进入 ignored 清单，其他文件继续上传；扩展名正确但内容损坏的文件由后端逐项拒绝，不会终止整批。
+点「上传文档」可以多选文件、反复添加文件夹，也可以直接把多个文件和文件夹一起拖到聊天页。先看清单再上传，支持 PDF、DOCX、Markdown 和 UTF-8 文本。浏览器能提供的目录层级从选中的文件夹开始，独立选择的文件只有文件名。
 
-文件夹上传使用 NFC 规范化的相对路径作为逻辑身份：
+| 遇到的情况 | 界面如何处理 |
+| --- | --- |
+| `甲/复盘/纪要.md` 和 `乙/复盘/纪要.md` | 保留两个完整路径，分别阅读和检索 |
+| 两个文件夹同名，内部相对路径也完全相同 | 默认在文件扩展名前加 ` (2)` 等编号，保留两份。可预览或跳过 |
+| 与已有上传文档路径相同 | 可另存、跳过或明确替换。与对应原件的内容和索引配置相同会复用 |
+| 同一批的第二份同名文件，或撞上目录扫描的文件 | 只允许另存或跳过 |
+| 某个文件损坏或连接中断 | 显示分项结果，重试时只带回未完成项，重新核对版本 |
 
-```text
-project/backend/README.md   → 独立文档 A
-project/frontend/README.md  → 独立文档 B
-```
+浏览器按每 20 份一组发送，一个操作共享同一个批次编号。服务端验证 NFC 相对路径、大小和文件内容，文件实际使用随机 UUID 存储。重名保护在摄取锁内执行。原先的加载、分块、向量化、激活与清理流程仍然适用。
 
-重新上传同一相对路径才表示替换该文档。相对路径只用于身份和展示，服务端仍使用 UUID 存储文件，并拒绝绝对路径、`..`、驱动器前缀、过深/过长路径。浏览器每 20 个文件串行 `await` 一个 multipart 批次；后端把文件写入、内容检查和摄取阻塞步骤移出事件循环，并在一个上传批次内以可配置的有限 worker 并行处理独立文档。
+在「我的文档」进入「批量选择」。可以按文件夹选、逐个选或全选当前搜索结果，修改搜索会清空选择。确认框列出完整路径。每次最多提交 100 个编号和版本，更新过的文件会保留。已上传的知识库副本和索引会删除，扫描目录只移除索引。用户自己电脑上用于选择上传的原件不受影响。
 
 ### Embedding 并发与 LM Studio
 
@@ -358,7 +361,8 @@ python ingest.py --input_dir data/processed/vcsum/v1/corpus --collection_name me
 | `GET` | `/health` | liveness |
 | `GET` | `/health/ready` | Qdrant、LLM、embedding readiness |
 | `POST` | `/documents/upload` | 单文件上传；默认上限 25 MiB |
-| `POST` | `/documents/upload-batch` | 顺序处理多文件，逐文件返回结果 |
+| `POST` | `/documents/upload-batch` | 按逻辑路径和预期版本导入，按输入顺序逐个返回结果 |
+| `POST` | `/documents/delete-batch` | 按文档编号和版本批量删除，逐项返回状态 |
 | `GET` | `/documents` | 列出索引中的逻辑文档及 `document_id` |
 | `GET` | `/documents/{document_id}/content` | 读取当前原件，PDF 或 DOCX 可用 `?as_text=true` 读取文字 |
 | `DELETE` | `/documents/{identifier}` | 优先按 `document_id` 删除；旧 source 仅在无歧义时兼容 |
@@ -560,9 +564,9 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 368 项，前端 Node 测试为 51 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
+截至 2026-12-12，后端离线测试为 377 项，前端 Node 测试为 59 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
 
-这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
+这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。另在独立测试集合用浏览器验证了混合批次导入、重名、部分失败、搜索和批量删除。Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
 ## Docker
 
@@ -607,7 +611,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   368 项离线 unittest
+tests/                   377 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI

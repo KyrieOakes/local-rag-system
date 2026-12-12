@@ -6,7 +6,9 @@ import { ReadingContext } from "./components/readingContext";
 import useChat from "./useChat";
 import { IconButton } from "./components/Dialog";
 import Sidebar, { HistorySearch } from "./components/Sidebar";
-import { Library, Upload } from "./components/Library";
+import { Library } from "./components/Library";
+import Upload from "./components/Upload";
+import { collectDroppedEntries } from "./folderUpload";
 import Settings from "./components/Settings";
 import { Composer } from "./components/Composer";
 import Thread from "./components/Thread";
@@ -68,6 +70,8 @@ export default function App() {
   const [input, setInput] = useState("");
   const [force, setForce] = useState(false);
   const [panel, setPanel] = useState("");
+  const [fileHover, setFileHover] = useState(false);
+  const [initialDrop, setInitialDrop] = useState(null);
   const [model, setModel] = useState(null);
   const [status, setStatus] = useState("checking");
   const [documents, setDocuments] = useState({ items: [], pending: true });
@@ -124,6 +128,42 @@ export default function App() {
     localStorage.setItem("rag.theme", theme);
   }, [theme, dark]);
 
+  useEffect(() => {
+    let depth = 0;
+    const isFiles = e => Array.from(e.dataTransfer?.types || []).includes("Files");
+    const blocked = () => document.querySelector("dialog[open]:not(.managed)");
+    function enter(e) {
+      if (!isFiles(e) || blocked()) return;
+      if (++depth === 1) setFileHover(true);
+    }
+    function leave() {
+      if (--depth <= 0) { depth = 0; setFileHover(false); }
+    }
+    function over(e) {
+      if (isFiles(e)) e.preventDefault();
+    }
+    function drop(e) {
+      depth = 0;
+      setFileHover(false);
+      if (!isFiles(e)) return;
+      e.preventDefault();
+      if (blocked()) return;
+      setInitialDrop(collectDroppedEntries(e.dataTransfer).catch(() => []));
+      refreshDocuments();
+      setPanel("upload");
+    }
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   function close() { setPanel(""); }
   function open(name) {
     if (name === "evaluation" || name === "workspace") {
@@ -131,7 +171,8 @@ export default function App() {
       window.location.hash = "/" + name;
       return;
     }
-    if (name === "library") refreshDocuments();
+    if (name === "upload") setInitialDrop(null);
+    if (name === "library" || name === "upload") refreshDocuments();
     setPanel(name);
   }
 
@@ -264,7 +305,11 @@ export default function App() {
       </main>
       {panel === "library" && <Library documents={documents} refresh={refreshDocuments}
         onClose={close} onUpload={() => open("upload")}/>}
-      {panel === "upload" && <Upload onClose={close} onUpdate={refreshDocuments} onWorkspace={() => open("workspace")}/>}
+      {fileHover && !panel && <div className="file-drop-shade" role="status">
+        <Icon name="upload" size={30}/>松开以添加文件或文件夹
+      </div>}
+      {panel === "upload" && <Upload documents={documents} initialDrop={initialDrop}
+        onClose={() => { setInitialDrop(null); close(); }} onUpdate={refreshDocuments} onWorkspace={() => open("workspace")}/>}
       {panel === "search" && <HistorySearch items={chat.conversations} onClose={close} onSelect={navigate}/>}
       {panel === "settings" && <Settings theme={theme} onTheme={setTheme} setStatus={setStatus} setModel={setModel} onClose={close}/>}
     </div>
