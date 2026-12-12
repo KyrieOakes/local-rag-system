@@ -80,6 +80,47 @@ ON conversation_memory_jobs(status, available_at);
 """
 
 
+def _history_hint(task_json: str | None, sources_json: str | None) -> dict:
+    """Describe the last saved turn, never an inference about the whole conversation."""
+    if not task_json:
+        return {}
+    try:
+        task = RecoveryTask.model_validate_json(task_json)
+        if task.collection != settings.qdrant_collection:
+            return {}
+        if task.pending:
+            if (task.status == "WAITING_FOR_USER" and settings.memory_recovery_enabled
+                    and settings.adaptive_clarification_enabled):
+                return {"awaiting_choice": True}
+            return {}
+        if task.status not in {"COMPLETED", "INSUFFICIENT"} or not sources_json:
+            return {}
+        refs = json.loads(sources_json)
+    except (ValueError, RecursionError):
+        # Missing or malformed legacy metadata must not hide other chats.
+        return {}
+    if not isinstance(refs, list) or not refs:
+        return {}
+    from app.rag.ingestion.ingest_pipeline import group_metadata
+
+    group = None
+    for ref in refs:
+        if not isinstance(ref, dict) or not all(
+            isinstance(ref.get(k), str) and ref[k].strip()
+            for k in ("source", "document_id", "version_id", "group_id", "evidence_id")
+        ):
+            return {}
+        actual = group_metadata(ref["source"], ref["document_id"])
+        if (actual["group_type"] == "document" or actual["group_id"] != ref["group_id"]
+                or (group and group != actual) or (task.selected_group and task.selected_group != ref["group_id"])):
+            return {}
+        group = actual
+    name = group["group_name"]
+    if name in ("", ".", "..") or len(name) > 150 or not name.isprintable():
+        return {}
+    return {"last_source_group": name}
+
+
 # ── Public API ──────────────────────────────────────────────────────
 
 class ConversationStore:
@@ -196,16 +237,29 @@ class ConversationStore:
         """Return all conversations ordered by most-recently-updated, with message counts."""
         if not self._initialized:
             raise RuntimeError("Conversation store is not initialized")
+        # Both subqueries use idx_messages_conv_id. Only the last message can
+        # own a hint. Stream rows, with a bound on optional metadata per row.
         with self._get_conn() as conn:
             rows = conn.execute("""
                 SELECT c.id, c.title, c.created_at, c.updated_at,
-                       COUNT(m.id) AS message_count
+                       (SELECT COUNT(*) FROM messages WHERE conversation_id = c.id) AS message_count,
+                       CASE WHEN length(CAST(a.task AS BLOB)) <= 131072 THEN a.task END AS task_json,
+                       CASE WHEN a.assistant_id IS NOT NULL AND length(CAST(m.sources AS BLOB)) <= 131072
+                            THEN m.sources END AS refs_json
                 FROM conversations c
-                LEFT JOIN messages m ON m.conversation_id = c.id
-                GROUP BY c.id
+                LEFT JOIN messages m ON m.id = (
+                    SELECT id FROM messages WHERE conversation_id = c.id ORDER BY id DESC LIMIT 1
+                )
+                LEFT JOIN clarification_sessions a ON a.conversation_id = c.id
+                     AND a.assistant_id = m.id AND m.role = 'assistant'
                 ORDER BY c.updated_at DESC
-            """).fetchall()
-            return [dict(r) for r in rows]
+            """)
+            summaries = []
+            for row in rows:
+                item = dict(row)
+                item.update(_history_hint(item.pop("task_json"), item.pop("refs_json")))
+                summaries.append(item)
+            return summaries
 
     def pending_task(self, conversation_id: str) -> RecoveryTask | None:
         if not self._initialized:

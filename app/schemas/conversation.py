@@ -26,6 +26,8 @@ class ConversationSummary(BaseModel):
     title: str
     created_at: float | None = None
     updated_at: float | None = None
+    last_source_group: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    awaiting_choice: bool = Field(default=False, exclude_if=lambda value: not value)
     message_count: int = 0
 
 

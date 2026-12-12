@@ -9,6 +9,34 @@ export function documentTitle(path, { compact = false } = {}) {
   return compact ? `会议 ${id}` : `会议 ${id} · 发言记录`;
 }
 
+export function historyContext(chat, now = new Date()) {
+  const label = chat.awaiting_choice ? "待选择" : chat.last_source_group?.trim() || "";
+  if (!label || !Number.isFinite(chat.updated_at)) return label;
+  const date = new Date(chat.updated_at * 1000);
+  if (!Number.isFinite(date.getTime())) return label;
+  const pad = value => String(value).padStart(2, "0");
+  const time = pad(date.getHours()) + ":" + pad(date.getMinutes());
+  const day = date.toDateString() === now.toDateString() ? "" :
+    (date.getFullYear() === now.getFullYear() ? "" : date.getFullYear() + "/") +
+      (date.getMonth() + 1) + "/" + date.getDate() + " ";
+  return label + " · " + day + time;
+}
+
+export function historyTitle(chat) {
+  const title = chat.title || "未命名";
+  const context = historyContext(chat);
+  return context ? title + "（" + context + "）" : title;
+}
+
+export function searchChats(items, input) {
+  const keys = input.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  if (!keys.length) return items;
+  return items.filter(chat => {
+    const text = historyTitle(chat).normalize("NFKC").toLowerCase();
+    return keys.every(key => text.includes(key));
+  });
+}
+
 export function historyGroups(conversations, now = new Date()) {
   const today = new Date(now).setHours(0, 0, 0, 0);
   const recent = new Date(today);

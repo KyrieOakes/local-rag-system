@@ -32,10 +32,10 @@
 | 检索与精排 | 兼容旧 dense collection；可选 BM25、dense+BM25 RRF/DBSF 融合与 Cross-Encoder | Hybrid 默认关闭，需新 collection 重建并用评估证明收益 |
 | 对话上下文 | SQLite 原文、完整 turn 双上限 Sliding Window、待压缩缓冲、结构化滚动摘要、客户端尾部对账、统一 token 预算 | 离线 tokenizer 是保守估算；尚无跨会话用户画像 |
 | 流式输出 | SSE 真实阶段 start/complete/warning、耗时、候选数、上下文 token、token/sources/error/done；前端实时流水线 | SSE 开始后不能再修改 HTTP 状态码 |
-| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、文件夹上传、浅色和深色外观 | 会话搜索只匹配标题，浏览器端到端测试尚未纳入 CI |
+| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、文件夹上传、浅色和深色外观 | 支持标题和末轮出处搜索，暂未检索完整会话正文 |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 362 项 Python 测试、48 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
+| 质量保障 | 368 项 Python 测试、51 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
 
 ## 架构
 
@@ -90,7 +90,7 @@ flowchart LR
 - 输入记得的线索，或点示例填入问题。Enter 发送，Shift + Enter 换行。默认智能检索，可改为始终检索，也可在单个问题前加 `@rag`。
 - 在侧栏「我的文档」点击文件名或「阅读」查看完整原文，支持下载原件。Markdown 可切换排版和源码，会议转录可跳转到指定发言。PDF 可切换原版和文字版。Word 文档展示提取文字，TXT 保留换行。
 - 选择候选前可展开依据核对原句。继续补充线索或点选候选后，系统按当前会话缩小检索范围。
-- ⌘K 搜索对话标题，⌘⇧O 新建对话。Windows 和 Linux 用 Ctrl 代替 ⌘。
+- ⌘K 搜索对话，⌘⇧O 新建对话。Windows 和 Linux 用 Ctrl 代替 ⌘。输入「银行 财务」可组合查标题和最近一轮引用的项目或会议，方向键选结果，回车打开。搜「待选择」可以接着认上次的线索。
 - 侧栏底部显示回答模型。收起侧栏或使用手机时，模型名移到顶部。点击模型名可检查服务并选择外观。
 - 后端 `GET /rag/model` 返回当前配置。双击启动也会读取 .env 中的 LLM_PROVIDER。local 显示本地模型，cloud 显示「云端-」加 CLOUD_LLM_MODEL 原名。切换后请重启已在运行的后端。
 
@@ -220,9 +220,22 @@ UPLOAD_INGESTION_CONCURRENCY=2
 - Docker / Docker Compose
 - 一个提供 OpenAI-compatible API 的 LLM 服务和 embedding 服务，例如 LM Studio 或 Ollama；也可把 LLM 切换到云端
 
+### 云端生成与本地检索
+
+工作台快照使用 DeepSeek。已有云端配置时，只需在项目根目录的 `.env` 设置 `LLM_PROVIDER=cloud`，保留本机向量配置和 Qdrant，重启正在运行的后端。单独换聊天模型无需重建索引。首次配置需在本机的 `.env` 或进程环境单独提供 `CLOUD_LLM_API_KEY`，密钥不能放进前端或版本库。
+
+```dotenv
+LLM_PROVIDER=cloud
+CLOUD_LLM_BASE_URL=https://api.deepseek.com
+CLOUD_LLM_MODEL=deepseek-v4-flash
+CLOUD_MEMORY_WORKER_ENABLED=false
+```
+
+使用 `./启动RAG工作台.command --check` 检查服务连通性，再用虚构项目提问验证生成。普通对话可能将问题、相关历史及检索片段发送到云端。原文阅读和关闭 AI 的简报可以在本机完成。
+
 ### 本机使用 Splash 与 VCSum
 
-当前开发环境将生成与向量化分开。Splash 在 8000 提供 OpenAI 兼容接口，模型 ID 为 `local/UD-Q4_K_M`。LM Studio 在 1234 提供 `text-embedding-qwen3-embedding-4b`。在项目根目录的 .env 设置下列本机选项，保留原有 DeepSeek 云端配置。开发用的 frontend/.env 也要设置相同的 VITE_API_BASE_URL。
+选择本地聊天时，生成与向量化可以分开运行。Splash 在 8000 提供 OpenAI 兼容接口，模型 ID 为 `local/UD-Q4_K_M`。LM Studio 在 1234 提供 `text-embedding-qwen3-embedding-4b`。在项目根目录的 .env 设置下列本机选项，保留原有 DeepSeek 云端配置。开发用的 frontend/.env 也要设置相同的 VITE_API_BASE_URL。
 
 ```dotenv
 LLM_PROVIDER=local
@@ -547,7 +560,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 362 项，前端 Node 测试为 48 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
+截至 2026-12-12，后端离线测试为 368 项，前端 Node 测试为 51 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -594,7 +607,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   362 项离线 unittest
+tests/                   368 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI

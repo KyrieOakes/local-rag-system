@@ -213,6 +213,11 @@ h3 { font-weight: 550; }
 .history-item.selected { background: var(--hover); }
 .history-link { min-width: 0; height: 39px; font-size: 13.5px; font-weight: 400; gap: 10px; }
 .history-link svg { color: var(--muted); }
+.history-item .history-link:has(.chat-title > span + span) { height: 56px; }
+.chat-title { display: grid; min-width: 0; gap: 3px; line-height: 1.4; text-align: start; }
+.chat-title > span + span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.chat-title > .pending { color: var(--blue); font-weight: 500; }
+.history-search .sheet-scroll .chat-title { flex: 1; }
 .history-item .icon-btn { position: absolute; inset-inline-end: 3px; opacity: 0; width: 30px; height: 30px; }
 .history-item:is(:hover,:focus-within) .icon-btn { opacity: 1; }
 .history-item:is(:hover,:focus-within) .history-link { padding-right: 36px; }
@@ -638,6 +643,7 @@ button.danger { background: #db3434; }
   gap: 13px;
   font-size: 14px;
 }
+.history-search .sheet-scroll button:focus-visible { outline-offset: -2px; background: var(--tint); }
 .history-search button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .history-search small { margin-left: auto; flex: none; color: var(--muted); }
 .confirm { width: min(370px,calc(100vw - 36px)); }

@@ -52,6 +52,17 @@ class SessionTests(unittest.TestCase):
         self.assertFalse(out.sources)
         return Feedback(session_id=out.clarification.session_id, revision=1, option_id="2")
 
+    def test_history_shows_unanswered_choice_without_exposing_candidates(self):
+        self.start()
+        row, = self.store.list_conversations()
+        self.assertTrue(row["awaiting_choice"])
+        self.assertNotIn("last_source_group", row)
+        self.assertNotIn("支付接口", str(row))
+        with patch.object(settings, "adaptive_clarification_enabled", False):
+            self.assertNotIn("awaiting_choice", self.store.list_conversations()[0])
+        self.assertTrue(self.store.save_exchange("one", "新问题", "换个话题"))
+        self.assertNotIn("awaiting_choice", self.store.list_conversations()[0])
+
     def test_restart_then_choose(self):
         self.start()
         cs._store = cs.ConversationStore(self.path)

@@ -190,6 +190,8 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 
 - Workspace report schema 2 contains two paired project-selection examples and four chat consistency cases. Preserve missed picks and exercise ordinary and follow-up questions. See `docs/product-v2.md`. Brief tests check claims separately from hash identifiers.
 
+- Conversation summaries may include the last reply’s single cited project/meeting (last_source_group) or an unanswered clarification (awaiting_choice). Require same collection, task and final assistant message. No candidate labels or transcripts in the list. Sidebar, search and delete confirmation share the context. This metadata describes saved references, never current document availability.
+
 ### Evaluation page
 
 - `frontend/src/evaluation/` is loaded via `#/evaluation`. The current chat and draft remain mounted. Overview and method read the checked-in aggregate snapshot. Review alone requests the matching private replay via the configured API.
@@ -202,7 +204,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 362 Python unittest cases plus 48 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 368 Python unittest cases plus 51 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 
