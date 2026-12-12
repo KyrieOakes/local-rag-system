@@ -9,9 +9,12 @@ def ask(task: RecoveryTask, decision: Decision) -> Clarification:
     options = [Choice(option_id=str(i), group_id=r.group_id, label=r.quote, evidence=r.evidence)
                for i, r in enumerate(decision.citations, 1)]
     labels = "、".join(f"「{o.label}」" for o in options)
+    prompt = "你记得当时讨论的是哪一项？"
+    if decision.reason == "meeting_options":
+        prompt = "有几场会议提到这个话题。下面哪句原话更像你记得的那场？"
     return Clarification(
         session_id=task.session_id, revision=task.revision,
-        question=f"你记得当时讨论的是哪一项？{labels}",
+        question=prompt + labels,
         options=options, remaining_clarifications=2-task.clarification_count,
     )
 

@@ -70,6 +70,10 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=No
         return Outcome(task, result, answer, decision.citations, actions + ["ANSWER"])
     task.status = "INSUFFICIENT"
     answer = "现有原文不足以确认你问的事实。可以补充当时讨论的业务、时间或关键词。"
+    if previous and task.selected_group:
+        option = next((o for o in previous.options if o.group_id == task.selected_group), None)
+        if option:
+            answer = f"你选的那份记录提到了「{option.label}」，但还不足以确认答案。你还记得当时举过什么例子吗？"
     if decision.reason == "proposal_only":
         answer = "找到的是讨论或提议，现有资料不足以确认最终决定。"
     if decision.reason in ("invalid_response", "invalid_citation", "context_limit"):

@@ -270,6 +270,15 @@ def _parse_query_processing_response(response: str, question: str = "") -> dict 
     }
 
 
+# A transcript mentioning "最近" is not evidence of the user's attendance.
+# Keep this narrow so a concrete date, title or topic still uses retrieval.
+_RECENT_MEETINGS = re.compile(
+    r"(?:我|我们)?(?:最近|近期|这几天|这段时间|上次|最近一次)(?:我|我们)?(?:都|又)?"
+    r"(?:开|参加|出席)(?:了|过|的是)?(?:什么|哪些|哪个|哪场|哪次|哪几场|哪几个)(?:会|会议)"
+    r"(?:来着|呢|啊|呀)?[?？。！!]*"
+)
+
+
 def process_query(
     question: str,
     history: list | None = None,
@@ -282,6 +291,17 @@ def process_query(
     Memory recovery additionally returns a validated RecoveryQuery under "recovery".
     """
     history = history or []
+
+    if (settings.memory_recovery_enabled and settings.adaptive_clarification_enabled
+            and _RECENT_MEETINGS.fullmatch(re.sub(r"\s+", "", question))):
+        return {
+            "needs_rag": False, "intent": "meeting_scope", "rewritten_query": None,
+            "direct_answer": (
+                "我还没法确认你最近参加了哪场会，需要能对上开会日期和参会人的记录。"
+                "你还记得会上聊过的一个话题，或者谁发过言吗？"
+                "也可以打开「我的文档」翻看会议原文。"
+            ),
+        }
 
     # Layer 0: keyword pre-filter
     greeting_result = _check_greeting(question)

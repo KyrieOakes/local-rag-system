@@ -160,6 +160,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - 启动RAG.command activates localrag and calls scripts/run_memory_demo.py --open. The macOS launcher can reuse an existing page or wake installed local apps and the existing Docker container. --check probes dependencies without starting services.
 - scripts/run_memory_demo.py starts local Vite 5173 and API 8001 with per-collection CONVERSATION_DB_PATH, ADAPTIVE_CLARIFICATION_ENABLED=true and EVIDENCE_OUTPUT_TOKENS=1536 (ordinary server default 768). Use --projects for the separate development index and simulated interface example, omit it for the 22 original meetings. No modifications to .env. Both modes use real collections.
 
+- With adaptive clarification on, query_processor.py asks for a topic or speaker when only recency and attendance are supplied. If proposed citations are invalid, evidence_evaluator.py can ask about independent literal options from multiple matching meetings. The recovery limits and version checks still apply. The SSE retrieval message reflects the final action.
 - Phase 7: `app/rag/prompt.py` and `evidence_evaluator.py` ask for 1–3 statements with aligned literal spans within the same judge call. `answer_guard.py` applies conservative lexical checks. If a single verified excerpt would be shown because the first answer failed validation, `evidence_evaluator.py` allows one text-only rewrite using the original question and that excerpt. It reuses the same guard and fixed citation. Explicit quote requests skip rewriting. Injected judges must explicitly supply a rewrite callback to simulate this path. Use the offline review to assess semantic quality. `recovery_pipeline.py` returns paragraphs separated by a blank line or falls back to verified excerpts. Optional zero-based `SourceChunk.claim_index` persists through JSON, SSE and history. `frontend/src/clarification.js` and Thread render statement-specific sources, with a flat fallback for older messages.
 - `evaluation.run_recovery_eval --production-only` runs E+ only. `evaluation.recovery_metrics` writes `metrics-v2.json` with gold fact coverage and statement binding. `evaluation.review_recovery_answers` is a separate local-only, paired model review. Keep raw reviews under the ignored run directory. See `docs/grounded-answer-evaluation.md`.
 
@@ -170,7 +171,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 281 Python unittest cases plus 24 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 285 Python unittest cases plus 24 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

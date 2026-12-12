@@ -712,7 +712,9 @@ async def _query_rag_stream_impl(
         yield _status_event("retrieval", "running", "正在核对候选原文…")
         try:
             outcome = await asyncio.to_thread(_recover, processed, top_k)
-            yield _status_event("retrieval", "completed", "原文核对完成")
+            status = {"ANSWER": "已核对回答依据", "CLARIFY": "找到多个可能的来源",
+                      "INSUFFICIENT": "暂未找到足够依据", "CANCELLED": "已结束查找"}
+            yield _status_event("retrieval", "completed", status[outcome.actions[-1]])
             for part in _iter_text_chunks(outcome.answer):
                 yield _sse_event("token", part)
                 await asyncio.sleep(0)

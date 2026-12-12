@@ -83,6 +83,39 @@ def _verified_quote(text: str, quote: str) -> bool:
     return not PROVISIONAL.search(before) or bool(PROVISIONAL.search(quote))
 
 
+def _meeting_choices(result: RecoveryResult, index: dict) -> Decision | None:
+    """Find independent literal options when a model's citation cannot be used."""
+    query = result.query
+    if query.exclusions or query.uncertain_clues:
+        return None
+    topics = set(query.known_clues) - {"会议", "讨论", "开会", "最近", "会上", "应用"}
+    if not any(len(t) >= 2 for t in topics):
+        return None
+    labels, refs = set(), []
+    for group in result.candidates:
+        if (group.group_type != "meeting" or group.conflicts
+                or not topics.issubset(group.matched_clues)):
+            continue
+        # Only use passages actually in the evidence budget, never the bad refs.
+        options = []
+        for gid, evidence in index.values():
+            if gid != group.group_id:
+                continue
+            for part in re.split(r"[，。；！？,;!?\n]", evidence.content):
+                label = part.strip()
+                if (4 <= len(label) <= 24 and label not in labels and label not in topics
+                        and any(t in label for t in topics)
+                        and _verified_quote(evidence.content, label)):
+                    options.append(Citation(gid, evidence, label))
+        if options:
+            choice = min(options, key=lambda c: len(c.quote))
+            refs.append(choice)
+            labels.add(choice.quote)
+    if len(refs) >= 2:
+        return Decision("CLARIFY", tuple(refs), "meeting_options")
+    return None
+
+
 def _retry_short_answer(decision: Decision, query: RecoveryQuery, rewrite) -> Decision:
     # The second pass can supply only text. The verified excerpt and its
     # provenance are immutable, and an unsupported first draft is never sent.
@@ -136,6 +169,8 @@ def evaluate(result: RecoveryResult, judge=None, *, rewrite=None) -> Decision:
         logger.warning("Evidence decision unavailable (%s)", type(exc).__name__)
         return Decision("INSUFFICIENT", reason="invalid_response")
     decision = _validate(verdict, index, query.original_query, query.known_clues)
+    if decision.reason == "invalid_citation" and verdict.action in ("CLARIFY", "ANSWER"):
+        return _meeting_choices(result, index) or decision
     if decision.reason == "quote_fallback" and len(decision.citations) == 1 and rewrite is not None:
         revised = _retry_short_answer(decision, query, rewrite)
         logger.info("Short answer retry result=%s", revised.reason)
