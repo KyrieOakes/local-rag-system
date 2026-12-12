@@ -273,7 +273,7 @@ def _recover(processed, top_k):
 
     task.status = "SEARCHING"
     initial = search(processed.get("rewritten_query") or task.query.original_query, task)
-    return resolve(task, initial, search)
+    return resolve(task, initial, search, hint=processed.get("hint"))
 
 
 def _commit_recovery(outcome, cid, turn_id, question):

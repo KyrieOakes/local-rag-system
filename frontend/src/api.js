@@ -79,9 +79,9 @@ export async function uploadDocuments(entries, { batchSize = 20, onProgress } = 
   return { results };
 }
 
-export async function queryRag({ question, conversationId, history, forceRag }) {
+export async function queryRag({ question, conversationId, history, forceRag, feedback }) {
   const res = await api.post('/rag/query', {
-    question,
+    question, feedback,
     conversation_id: conversationId || null,
     history: history || [],
     force_rag: forceRag || false,
@@ -132,7 +132,7 @@ export async function deleteConversation(conversationId) {
  * @param {function} callbacks.onError - ({message, phase}) => void
  */
 export async function queryRagStream(
-  { question, conversationId, history, forceRag, signal },
+  { question, conversationId, history, forceRag, feedback, signal },
   callbacks
 ) {
   const response = await fetch(`${API_BASE_URL}/rag/query/stream`, {
@@ -142,7 +142,7 @@ export async function queryRagStream(
       ...authHeaders,
     },
     body: JSON.stringify({
-      question,
+      question, feedback,
       conversation_id: conversationId || null,
       history: history || [],
       force_rag: forceRag || false,
@@ -161,13 +161,17 @@ export async function queryRagStream(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  let finished = false;
   let buffer = '';
   let currentEvent = null; // persists across reader.read() calls to handle split event/data lines
 
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        if (!finished) throw new Error('连接中断，请重新打开会话核对进度。');
+        break;
+      }
 
       buffer += decoder.decode(value, { stream: true });
 
@@ -189,6 +193,9 @@ export async function queryRagStream(
               case 'recovery':
                 callbacks.onRecovery?.(parsed);
                 break;
+              case 'clarification':
+                callbacks.onClarification?.(parsed);
+                break;
               case 'status':
                 callbacks.onStatus?.(parsed);
                 break;
@@ -199,9 +206,11 @@ export async function queryRagStream(
                 callbacks.onSources?.(parsed);
                 break;
               case 'done':
+                finished = true;
                 callbacks.onDone?.(parsed);
                 break;
               case 'error':
+                finished = true;
                 callbacks.onError?.(parsed);
                 break;
             }

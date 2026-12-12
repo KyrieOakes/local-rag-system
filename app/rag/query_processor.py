@@ -51,6 +51,13 @@ GREETING_RULES = [
     (r"^(你是谁|你能做什么|你有什么功能|你怎么用|帮助)[\s!！。，?？]*$", "meta"),
 ]
 
+GREETING_RESPONSES_ZH = {
+    "greeting": "你好！想找哪次讨论？说说你还记得的线索，我来帮你查原文。",
+    "thanks": "不客气，有其他问题可以继续问。",
+    "goodbye": "再见，下次可以从历史会话继续查找。",
+    "meta": "我可以查找已导入的文档和会议记录。你可以直接提问，也可以只描述自己记得的几个细节。",
+}
+
 GREETING_RESPONSES = {
     "greeting": "Hello! I'm your local RAG assistant. I can help you search through your documents and answer questions based on their content. What would you like to know?",
     "thanks": "You're welcome! Let me know if you have more questions.",
@@ -105,11 +112,12 @@ def _check_greeting(question: str) -> dict | None:
     normalized = question.strip().lower()
     for pattern, category in GREETING_RULES:
         if re.match(pattern, normalized, re.IGNORECASE):
+            replies = GREETING_RESPONSES_ZH if re.search(r"[一-鿿]", normalized) else GREETING_RESPONSES
             return {
                 "needs_rag": False,
                 "intent": "chitchat",
                 "rewritten_query": None,
-                "direct_answer": GREETING_RESPONSES[category],
+                "direct_answer": replies[category],
             }
     return None
 

@@ -41,15 +41,15 @@ export function prepareUploadEntries(entries, existingEntries = []) {
       entry.relativePath,
       entry.file?.name,
     );
-    const displayPath = relativePath || entry.relativePath || entry.file?.name || "Unknown file";
+    const displayPath = relativePath || entry.relativePath || entry.file?.name || "未知文件";
     if (!entry.file || !relativePath) {
-      skipped.push({ relativePath: displayPath, reason: "Unsafe or invalid path" });
+      skipped.push({ relativePath: displayPath, reason: "路径不安全或无效" });
       continue;
     }
 
     const basename = relativePath.slice(relativePath.lastIndexOf("/") + 1);
     if (SYSTEM_FILENAMES.has(basename.toLowerCase())) {
-      skipped.push({ relativePath, reason: "System file" });
+      skipped.push({ relativePath, reason: "系统文件" });
       continue;
     }
 
@@ -57,13 +57,13 @@ export function prepareUploadEntries(entries, existingEntries = []) {
     if (!SUPPORTED_EXTENSIONS.has(extension)) {
       skipped.push({
         relativePath,
-        reason: extension ? `Unsupported type ${extension}` : "Missing file extension",
+        reason: extension ? `不支持的格式 ${extension}` : "缺少文件扩展名",
       });
       continue;
     }
 
     if (knownPaths.has(relativePath)) {
-      skipped.push({ relativePath, reason: "Duplicate relative path" });
+      skipped.push({ relativePath, reason: "相对路径重复" });
       continue;
     }
 

@@ -98,4 +98,4 @@ def refine(task, choice, question):
         query.known_clues = [*query.known_clues[-7:], selected.label]
         text = f"{query.original_query} {selected.label}"
     return dict(needs_rag=True, intent="memory_recovery", recovery=query,
-                rewritten_query=text, task=task)
+                rewritten_query=text, task=task, hint=question if choice == "hint" else None)

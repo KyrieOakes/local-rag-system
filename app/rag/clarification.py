@@ -1,4 +1,6 @@
 """Render a single contrast using server-verified evidence labels."""
+import re
+
 from app.rag.evidence_evaluator import Decision
 from app.schemas.clarification import Choice, Clarification, RecoveryTask
 
@@ -12,3 +14,12 @@ def ask(task: RecoveryTask, decision: Decision) -> Clarification:
         question=f"你记得当时讨论的是哪一项？{labels}",
         options=options, remaining_clarifications=2-task.clarification_count,
     )
+
+def suggested_label(hint: str, decision: Decision) -> str | None:
+    """A literal, unique partial match can support a confirmation, never a filter."""
+    term = re.sub(r"^(?:我记得|好像|可能|似乎|还|当时|应该|是|提到过?|有个|关于|跟|记得|\s)+",
+                  "", hint.strip("。！ ？"))
+    if len(term) < 2 or re.search(r"不|没|排除", term):
+        return None
+    matches = [c.quote for c in decision.citations if term.casefold() in c.quote.casefold()]
+    return matches[0] if len(matches) == 1 else None

@@ -15,6 +15,12 @@ from app.schemas.clarification import Feedback, RecoveryQuery
 from app.services import rag_service as service
 
 
+class WelcomeTests(unittest.TestCase):
+    def test_language(self):
+        self.assertIn("你好", service.process_query("你好")["direct_answer"])
+        self.assertIn("Hello", service.process_query("Hello")["direct_answer"])
+
+
 class SessionTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -105,6 +111,16 @@ class SessionTests(unittest.TestCase):
         with patch('app.rag.feedback.active_versions', return_value={'doc':'new'}):
             with self.assertRaises(StaleChoice):
                 resume('one', '选择', fb)
+
+    def test_hint_can_prompt_confirmation_without_selecting_a_group(self):
+        self.start()
+        out = service.query_rag("好像提到支付", conversation_id="one")
+        self.assertIn("更接近「支付接口」", out.answer)
+        self.assertIsNone(self.retrieve.call_args.kwargs["group_id"])
+        self.assertEqual(out.clarification.remaining_clarifications, 0)
+        self.assertIsNone(self.store.pending_task("one").selected_group)
+        self.assertEqual(service.query_rag("好像是对账", conversation_id="one").action,
+                         "INSUFFICIENT")
 
     def test_soft_clue_and_exclusion(self):
         self.start()

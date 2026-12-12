@@ -52,7 +52,7 @@ test("source chunks collapse into document tags without retrieval scores", () =>
   assert.equal(tags.length, 2);
   assert.equal(tags[0].chunkCount, 2);
   assert.deepEqual(tags[0].pages, [1, 3]);
-  assert.equal(tags[0].meta, "p. 1, 3 · 2 chunks");
+  assert.equal(tags[0].meta, "第 1、3 页 · 2 个片段");
   assert.equal("score" in tags[0], false);
 });
 
@@ -77,4 +77,13 @@ test("persistence warnings remain non-fatal and keep total timing metadata", () 
 
   assert.equal(steps[0].state, "warning");
   assert.equal(pipelineElapsedMs(steps), 987);
+});
+
+test("Chinese progress uses server counts and preserves the user's query", async () => {
+  const { progressDetail, progressText, errorText } = await import("../src/streamPresentation.js");
+  assert.equal(progressDetail({ metadata: { retrieved_candidates: 8 } }), "找到 8 个候选片段");
+  assert.equal(progressDetail({ phase: "routing", metadata: { routing: "rag", rewritten_query: "Redis" } }),
+    "检索知识库 · Redis");
+  assert.equal(progressText({ state: "running", phase: "retrieval", message: "核对原文" }), "核对原文");
+  assert.equal(errorText("Network error", "network"), "连接失败，请检查后端服务后重试。");
 });

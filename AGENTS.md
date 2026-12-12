@@ -113,7 +113,7 @@ Standalone upload identity is the normalized original filename. Folder upload id
 - `frontend/.dockerignore` — excludes local Vite env files, dependencies and build output from the frontend image context.
 - `frontend/Dockerfile` / `frontend/nginx.conf` — multi-stage production build and SPA serving.
 
-The frontend remains a large single component. Do not claim it has already been componentized.
+App.jsx still coordinates the UI. components/ClarificationCard.jsx and EvidencePanel.jsx share literal excerpts, with phase and document labels in Chinese. sessionStorage stores only the active pending conversation ID. Free-text hints may elicit one targeted confirmation but never lock a group. Chinese greetings use a local keyword reply. Browser artifacts under output/playwright are ignored.
 
 ### Chinese meeting development
 
@@ -126,7 +126,7 @@ The frontend remains a large single component. Do not claim it has already been 
 
 - MEMORY_RECOVERY_ENABLED defaults to true at startup. app/rag/query_processor.py validates user spans in the existing single route call. app/schemas/clarification.py defines recovery-only models. No model-supplied group filters.
 - app/services/rag_service.py shares RetrievalPlan between sync and SSE. The recovery route requests at least 20 results and can rank the whole pool via rank_all. app/rag/candidate_aggregator.py returns at most 3 supported groups with 3 independent evidence chunks each. The normal generation and sources limits remain separate.
-- Only recovery responses include an optional recovery object or a recovery SSE event. frontend/src/api.js forwards it to onRecovery when provided. No UI cards or clarification state yet. Run python -m evaluation.run_candidate_eval against the local memory_zh_v1 development collection. Reports stay in data/processed/vcsum/results/.
+- Only recovery responses include an optional recovery object or a recovery SSE event. frontend/src/api.js forwards it to onRecovery when provided. Active choices and grounded sources are rendered by ClarificationCard and EvidencePanel. Run python -m evaluation.run_candidate_eval against the local memory_zh_v1 development collection. Reports stay in data/processed/vcsum/results/.
 - No extra dependencies or database migrations. See tests/test_candidate_aggregator.py for the offline contracts.
 
 ### Evaluation
@@ -151,7 +151,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 246 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 248 Python unittest cases plus 14 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

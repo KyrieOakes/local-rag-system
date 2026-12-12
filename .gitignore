@@ -61,3 +61,6 @@ logs/history/
 
 # Continue VSCode extension config
 .continue/
+
+# Local browser validation artifacts
+/output/playwright/

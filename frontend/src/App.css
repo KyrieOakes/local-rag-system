@@ -237,7 +237,7 @@ kbd {
   padding-top: 0.65rem;
 }
 
-.sidebar-section:first-of-type {
+.sidebar-section.history-section {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -2000,3 +2000,59 @@ kbd {
     background: #15161a;
   }
 }
+
+/* Grounded recovery */
+.clarify {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.65rem;
+  margin-top: 0.8rem;
+  max-width: 38rem;
+}
+.clarify-option {
+  border: 1px solid var(--line-strong);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.clarify button {
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  border-radius: 0.8rem;
+  min-height: 44px;
+  padding: 0.7rem 0.9rem;
+}
+.clarify-option button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: left;
+  width: 100%;
+}
+.clarify-option button span {
+  color: var(--blue-bright);
+  font-variant-numeric: tabular-nums;
+}
+.clarify button:hover:not(:disabled) { background: var(--surface-active); }
+.clarify button:disabled { cursor: wait; opacity: 0.55; }
+.clarify-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.clarify-actions button { background: var(--surface-raised); font-size: 0.86rem; }
+.clarify p, .evidence-panel {
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.evidence-panel summary { cursor: pointer; padding: 0.65rem 0; }
+.clarify .evidence-panel { margin: 0 0.9rem; border-top: 1px solid var(--line); }
+.evidence-panel blockquote {
+  color: var(--text);
+  white-space: pre-wrap;
+  margin: 0 0 0.75rem;
+  padding-left: 0.85rem;
+  border-left: 2px solid var(--blue);
+}
+.evidence-panel mark { color: var(--text); background: rgba(10,132,255,0.36); }

@@ -17,6 +17,8 @@
  * - 来源按文档聚合为轻量标签；检索分数仅保留在 API/日志中用于调试与评估
  */
 import { useState, useRef, useEffect } from "react";
+import ClarificationCard from "./components/ClarificationCard";
+import EvidencePanel from "./components/EvidencePanel";
 import ReactMarkdown from "react-markdown";
 import {
   healthCheck,
@@ -35,6 +37,9 @@ import {
 } from "./folderUpload";
 import {
   groupSourceTags,
+  progressText,
+  progressDetail,
+  errorText,
   markProgressError,
   phaseLabel,
   pipelineElapsedMs,
@@ -74,12 +79,12 @@ function PipelineProgress({ steps = [], streaming = false }) {
           <div className="pipeline-step-copy">
             <div className="pipeline-step-line">
               <span>{phaseLabel(step.phase)}</span>
-              <span>{step.message}</span>
+              <span>{progressText(step)}</span>
               {step.elapsedMs !== null && (
                 <time>{formatPipelineElapsed(step.elapsedMs)}</time>
               )}
             </div>
-            {step.detail && <div className="pipeline-step-detail">{step.detail}</div>}
+            {progressDetail(step) && <div className="pipeline-step-detail">{progressDetail(step)}</div>}
           </div>
         </div>
       ))}
@@ -95,10 +100,10 @@ function PipelineProgress({ steps = [], streaming = false }) {
         <div className="pipeline-live-title">
           <span className="pipeline-live-dot"></span>
           {hasError
-            ? "The RAG pipeline stopped"
+            ? "本次处理已停止"
             : hasWarning
-              ? "Answer ready with a warning"
-              : "Working through the RAG pipeline"}
+              ? "回答已完成，有提示需要查看"
+              : "正在处理问题"}
         </div>
         {body}
       </div>
@@ -108,7 +113,7 @@ function PipelineProgress({ steps = [], streaming = false }) {
   return (
     <details className="pipeline-progress completed">
       <summary>
-        Pipeline details
+        查看处理过程
         {elapsed !== null && <span>{formatPipelineElapsed(elapsed)}</span>}
       </summary>
       {body}
@@ -116,12 +121,26 @@ function PipelineProgress({ steps = [], streaming = false }) {
   );
 }
 
+const pendingKey = "localrag.pendingConversation";
+
+function historyMessages(conv) {
+  return conv.messages.map((m, i) => ({
+    id: `history-${i}`,
+    role: m.role,
+    content: m.content,
+    sources: m.sources || [],
+    clarification: m.clarification,
+    routing: m.routing || null,
+    progressSteps: [],
+  }));
+}
+
 function SourceTags({ sources = [] }) {
   const tags = groupSourceTags(sources);
   if (tags.length === 0) return null;
   return (
     <div className="message-source-tags">
-      <span className="source-tags-label">Sources</span>
+      <span className="source-tags-label">来源</span>
       {tags.map((source) => (
         <span className="source-tag" key={source.key} title={source.title}>
           <svg
@@ -152,7 +171,9 @@ function App() {
   const [conversationId, setConversationId] = useState(null);
 
   const [conversations, setConversations] = useState([]);
-  const [loadingConversation, setLoadingConversation] = useState(false);
+  const [loadingConversation, setLoadingConversation] = useState(
+    () => Boolean(sessionStorage.getItem(pendingKey))
+  );
 
   const [showSidebar, setShowSidebar] = useState(false);
 
@@ -186,10 +207,10 @@ function App() {
   const activeQueryControllerRef = useRef(null);
 
   const statusConfig = {
-    idle: { label: "Not checked", color: "#8e8e93" },
-    checking: { label: "Checking…", color: "#ff9f0a" },
-    online: { label: "Connected", color: "#30d158" },
-    offline: { label: "Disconnected", color: "#ff453a" },
+    idle: { label: "尚未检查", color: "#8e8e93" },
+    checking: { label: "检查中…", color: "#ff9f0a" },
+    online: { label: "已连接", color: "#30d158" },
+    offline: { label: "未连接", color: "#ff453a" },
   };
 
   useEffect(() => {
@@ -223,6 +244,31 @@ function App() {
     []
   );
 
+  // Remember only the ID within this tab. Restore choices from the server.
+  useEffect(() => {
+    const id = sessionStorage.getItem(pendingKey);
+    if (!id) return;
+    let active = true;
+    getConversation(id).then((conv) => {
+      if (active) {
+        setConversationId(conv.id);
+        setMessages(historyMessages(conv));
+      }
+    }).catch((error) => {
+      if (active && error.response?.status === 404) sessionStorage.removeItem(pendingKey);
+    }).finally(() => {
+      if (active) setLoadingConversation(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (loadingConversation || loadingQuery) return;
+    const last = messages.findLast((m) => m.role === "assistant" && !m.failed);
+    if (conversationId && last?.clarification) sessionStorage.setItem(pendingKey, conversationId);
+    else sessionStorage.removeItem(pendingKey);
+  }, [conversationId, messages, loadingConversation, loadingQuery]);
+
   // Load conversation list on mount
   useEffect(() => {
     loadConversationList();
@@ -243,19 +289,9 @@ function App() {
     setLoadingConversation(true);
     try {
       const conv = await getConversation(id);
+      setShowSidebar(false);
       setConversationId(conv.id);
-      setMessages(
-        conv.messages.map((m, i) => ({
-          id: Date.now() + i,
-          role: m.role,
-          content: m.content,
-          sources: m.sources || [],
-          routing: m.routing || null,
-          loading: false,
-          streaming: false,
-          progressSteps: [],
-        }))
-      );
+      setMessages(historyMessages(conv));
     } catch (err) {
       console.error("Failed to load conversation:", err);
     } finally {
@@ -361,7 +397,7 @@ function App() {
       setDocsList(Array.isArray(docs) ? docs : []);
     } catch (err) {
       setDocsError(
-        err.response?.data?.detail || "Failed to load documents."
+        err.response?.data?.detail || "文档列表加载失败。"
       );
       setDocsList([]);
     } finally {
@@ -380,7 +416,7 @@ function App() {
 
       setDeleteMsg({
         type: "success",
-        text: `Deleted "${displayName}" successfully.`,
+        text: `已删除“${displayName}”。`,
       });
 
       const docs = await listDocuments();
@@ -388,8 +424,8 @@ function App() {
     } catch (err) {
       setDeleteMsg({
         type: "error",
-        text: `Failed to delete "${displayName}": ${
-          err.response?.data?.detail || "Unknown error"
+        text: `未能删除“${displayName}”。 ${
+          err.response?.data?.detail || "未知错误"
         }`,
       });
     } finally {
@@ -413,22 +449,24 @@ function App() {
     return groups;
   }
 
-  async function handleSend() {
-    const rawText = input.trim();
+  async function handleSend(text = input, feedback) {
+    const rawText = text.trim();
 
-    if (!rawText || loadingQuery) return;
+    if (!rawText || loadingQuery || loadingConversation || activeQueryControllerRef.current) return;
 
     setInput("");
 
     // Handle @rag prefix — force RAG mode
     let forceRag = false;
     let displayText = rawText;
-    if (rawText.startsWith("@rag")) {
+    if (!feedback && rawText.startsWith("@rag")) {
       forceRag = true;
       displayText = rawText.slice(4).trim() || rawText;
     }
 
+    const placeholderId = Date.now();
     const userMsg = {
+      replyId: placeholderId,
       role: "user",
       content: displayText,
     };
@@ -436,8 +474,6 @@ function App() {
     setMessages((prev) => [...prev, userMsg]);
 
     setLoadingQuery(true);
-
-    const placeholderId = Date.now();
 
     setMessages((prev) => [
       ...prev,
@@ -456,7 +492,9 @@ function App() {
     // Send a recent tail only to reconcile the brief async-persistence race.
     // The backend restores authoritative history by conversation_id and applies
     // tokenizer-based context budgeting.
+    const failed = new Set(messages.filter((m) => m.failed).map((m) => m.id));
     const recentHistory = messages
+      .filter((m) => !m.failed && !failed.has(m.replyId))
       .filter((m) => m.role === "user" || m.role === "assistant")
       .slice(-20)
       .map(({ role, content }) => ({ role, content }));
@@ -470,6 +508,7 @@ function App() {
           conversationId,
           history: recentHistory,
           forceRag,
+          feedback,
           signal: queryController.signal,
         },
         {
@@ -511,6 +550,11 @@ function App() {
               );
             });
           },
+          onClarification(clarification) {
+            setMessages((prev) => prev.map((msg) =>
+              msg.id === placeholderId ? { ...msg, clarification } : msg
+            ));
+          },
           onSources(sources) {
             setMessages((prev) =>
               prev.map((msg) =>
@@ -534,8 +578,8 @@ function App() {
                         : upsertProgressStep(msg.progressSteps, {
                             phase: "finalizing",
                             state: "warning",
-                            message: "Answer ready, but conversation history was not saved",
-                            detail: "Copy the answer and retry the question.",
+                            message: "回答已完成，但会话未保存",
+                            detail: "请复制回答后重试。",
                           }),
                     }
                   : msg
@@ -544,13 +588,16 @@ function App() {
             setLoadingQuery(false);
             if (conversationPersisted) loadConversationList();
           },
-          onError({ message, phase }) {
+          onError({ message: rawMessage, phase }) {
+            const message = errorText(rawMessage, phase);
             setMessages((prev) =>
               prev.map((msg) =>
                 msg.id === placeholderId
                   ? {
                       ...msg,
-                      content: msg.content || message,
+                      content: message,
+                      clarification: null,
+                      failed: true,
                       loading: false,
                       streaming: false,
                       routing: "error",
@@ -574,10 +621,11 @@ function App() {
           msg.id === placeholderId
             ? {
                 ...msg,
+                failed: true,
+                clarification: null,
                 content: wasCancelled
-                  ? msg.content || "Generation stopped."
-                  : err.message ||
-                    "Query failed. Please check whether the backend service is running.",
+                  ? msg.content || "已停止生成。"
+                  : errorText(err.message, "network"),
                 sources: wasCancelled ? msg.sources : [],
                 routing: wasCancelled ? msg.routing : "error",
                 loading: false,
@@ -587,7 +635,7 @@ function App() {
                   : markProgressError(
                       msg.progressSteps,
                       "network",
-                      err.message || "Streaming connection failed",
+                      err.message || "连接中断",
                     ),
               }
             : msg
@@ -597,6 +645,7 @@ function App() {
     } finally {
       if (activeQueryControllerRef.current === queryController) {
         activeQueryControllerRef.current = null;
+        setLoadingQuery(false);
       }
     }
   }
@@ -606,7 +655,7 @@ function App() {
   }
 
   function handleKeyDown(e) {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSend();
     }
@@ -638,7 +687,7 @@ function App() {
     if (skipped.length > 0) {
       setUploadMsg({
         type: accepted.length > 0 || files.length > 0 ? "partial" : "error",
-        text: `${accepted.length} accepted, ${skipped.length} ignored.`,
+        text: `已选择 ${accepted.length} 个文件，已忽略 ${skipped.length} 个。`,
       });
     } else if (accepted.length > 0) {
       setUploadMsg(null);
@@ -679,21 +728,21 @@ function App() {
     if (scanningFiles || loadingUpload) return;
 
     setScanningFiles(true);
-    setUploadMsg({ type: "partial", text: "Scanning dropped folder…" });
+    setUploadMsg({ type: "partial", text: "正在扫描拖入的文件夹…" });
     try {
       const entries = await collectDroppedEntries(event.dataTransfer);
       addUploadEntries(entries);
       if (entries.length === 0) {
         setUploadMsg({
           type: "error",
-          text: "No files were found in the dropped items.",
+          text: "未找到文件。",
         });
       }
     } catch (error) {
       console.error("Failed to scan dropped folder:", error);
       setUploadMsg({
         type: "error",
-        text: "The dropped folder could not be read by this browser.",
+        text: "当前浏览器无法读取该文件夹。",
       });
     } finally {
       setScanningFiles(false);
@@ -729,28 +778,28 @@ function App() {
 
       if (failed === 0) {
         const summary = [
-          indexed > 0 ? `${indexed} indexed` : null,
-          upToDate > 0 ? `${upToDate} already up to date` : null,
+          indexed > 0 ? `已索引 ${indexed} 个` : null,
+          upToDate > 0 ? `${upToDate} 个已是最新` : null,
           cleanupPending > 0
-            ? `${cleanupPending} old-version cleanup pending`
+            ? `${cleanupPending} 个旧版本待清理`
             : null,
-          ignored > 0 ? `${ignored} ignored before upload` : null,
+          ignored > 0 ? `上传前已忽略 ${ignored} 个` : null,
         ]
           .filter(Boolean)
           .join(", ");
         setUploadMsg({
           type: cleanupPending > 0 ? "partial" : "success",
-          text: `${summary}.`,
+          text: `${summary}。`,
         });
       } else if (indexed === 0 && upToDate === 0) {
         setUploadMsg({
           type: "error",
-          text: `All ${failed} file${failed !== 1 ? "s" : ""} failed.`,
+          text: `${failed} 个文件全部上传失败。`,
         });
       } else {
         setUploadMsg({
           type: "partial",
-          text: `${indexed} indexed, ${upToDate} already up to date, ${failed} failed, ${ignored} ignored, ${cleanupPending} cleanup pending.`,
+          text: `已索引 ${indexed} 个，已是最新 ${upToDate} 个，失败 ${failed} 个，忽略 ${ignored} 个，待清理 ${cleanupPending} 个。`,
         });
       }
     } catch (err) {
@@ -758,8 +807,8 @@ function App() {
       if (partialResults.length > 0) setUploadResults(partialResults);
       setUploadMsg({
         type: "error",
-        text: `Upload stopped after ${partialResults.length}/${files.length}: ${
-          err.response?.data?.detail || "Unknown error"
+        text: `上传中断，已处理 ${partialResults.length}/${files.length}。 ${
+          err.response?.data?.detail || "未知错误"
         }`,
       });
     } finally {
@@ -768,7 +817,9 @@ function App() {
   }
 
   function newChat() {
+    if (loadingConversation) return;
     activeQueryControllerRef.current?.abort();
+    setShowSidebar(false);
     setMessages([]);
     setInput("");
     setConversationId(null);
@@ -812,10 +863,10 @@ function App() {
     if (!timestamp) return "";
     const now = Date.now() / 1000;
     const diff = now - timestamp;
-    if (diff < 60) return "just now";
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-    if (diff < 604800) return `${Math.floor(diff / 86400)}d ago`;
+    if (diff < 60) return "刚刚";
+    if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+    if (diff < 604800) return `${Math.floor(diff / 86400)} 天前`;
     return new Date(timestamp * 1000).toLocaleDateString();
   }
 
@@ -840,7 +891,7 @@ function App() {
             </span>
             <span className="logo-copy">
               <span className="logo-text">Local RAG</span>
-              <span className="logo-subtitle">Private knowledge</span>
+              <span className="logo-subtitle">个人知识库</span>
             </span>
           </div>
         </div>
@@ -857,15 +908,15 @@ function App() {
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
-          <span>New conversation</span>
+          <span>新建会话</span>
         </button>
 
-        <div className="sidebar-section">
-          <div className="section-title">Conversations</div>
+        <div className="sidebar-section history-section">
+          <div className="section-title">历史会话</div>
           <div className="conversation-list">
             {conversations.length === 0 ? (
               <div className="conv-empty">
-                {conversations === null ? "Loading..." : "No conversations yet"}
+                {conversations === null ? "加载中…" : "暂无历史会话"}
               </div>
             ) : (
               conversations.map((conv) => (
@@ -878,10 +929,10 @@ function App() {
                 >
                   <div className="conv-info">
                     <div className="conv-title">
-                      {conv.title || "Untitled"}
+                      {conv.title || "未命名"}
                     </div>
                     <div className="conv-meta">
-                      {conv.message_count || 0} msgs
+                      {conv.message_count || 0} 条消息
                       {conv.updated_at && (
                         <>
                           {" · "}
@@ -893,7 +944,7 @@ function App() {
                   <button
                     className="conv-delete-btn"
                     onClick={(e) => handleDeleteConversation(conv.id, e)}
-                    title="Delete conversation"
+                    title="删除会话"
                   >
                     <svg
                       width="12"
@@ -916,14 +967,14 @@ function App() {
         </div>
 
         <div className="sidebar-section">
-          <div className="section-title">System</div>
+          <div className="section-title">系统</div>
 
           <button
             className={`sidebar-item health-item ${healthStatus}`}
             onClick={handleHealthCheck}
             disabled={healthStatus === "checking"}
           >
-            <span className="item-label">Backend Status</span>
+            <span className="item-label">后端状态</span>
             <span
               className="status-badge"
               style={{ color: statusConfig[healthStatus].color }}
@@ -939,7 +990,7 @@ function App() {
         </div>
 
         <div className="sidebar-section">
-          <div className="section-title">Upload Document</div>
+          <div className="section-title">上传文档</div>
 
           <button
             ref={uploadBtnRef}
@@ -960,12 +1011,12 @@ function App() {
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" y1="3" x2="12" y2="15"></line>
             </svg>
-            Upload Document
+            上传文档
           </button>
         </div>
 
         <div className="sidebar-section">
-          <div className="section-title">Manage Documents</div>
+          <div className="section-title">管理文档</div>
 
           <button className="docmgr-trigger-btn" onClick={openDocManager}>
             <svg
@@ -979,7 +1030,7 @@ function App() {
               <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path>
               <polyline points="13 2 13 9 20 9"></polyline>
             </svg>
-            Browse & Delete
+            浏览与删除
           </button>
         </div>
 
@@ -988,7 +1039,7 @@ function App() {
             <rect x="5" y="10" width="14" height="10" rx="2" />
             <path d="M8 10V7a4 4 0 0 1 8 0v3" />
           </svg>
-          <span>Runs with your local services</span>
+          <span>使用本机服务</span>
         </div>
       </aside>
 
@@ -996,7 +1047,7 @@ function App() {
         <button
           className="sidebar-scrim"
           onClick={() => setShowSidebar(false)}
-          aria-label="Close navigation"
+          aria-label="关闭导航"
         />
       )}
 
@@ -1005,11 +1056,11 @@ function App() {
           <div className="upload-modal" ref={uploadPanelRef} role="dialog" aria-modal="true" aria-labelledby="upload-title">
             <div className="upload-modal-header">
               <div>
-                <span className="modal-eyebrow">KNOWLEDGE LIBRARY</span>
-                <h2 id="upload-title">Add documents</h2>
+                <span className="modal-eyebrow">知识库</span>
+                <h2 id="upload-title">添加文档</h2>
               </div>
 
-              <button className="modal-close-btn" onClick={closeUploadPanel} aria-label="Close upload panel">
+              <button className="modal-close-btn" onClick={closeUploadPanel} aria-label="关闭上传面板">
                 <svg
                   width="20"
                   height="20"
@@ -1067,10 +1118,10 @@ function App() {
               </svg>
               <p className="modal-upload-text">
                 {scanningFiles
-                  ? "Scanning folder…"
+                  ? "正在扫描文件夹…"
                   : isDraggingFiles
-                    ? "Release to scan recursively"
-                    : "Drop files or a folder here"}
+                    ? "松开后扫描所有子文件夹"
+                    : "将文件或文件夹拖到这里"}
               </p>
               <div className="modal-upload-pickers">
                 <button
@@ -1078,18 +1129,18 @@ function App() {
                   onClick={() => fileInputRef.current?.click()}
                   disabled={scanningFiles || loadingUpload}
                 >
-                  Choose files
+                  选择文件
                 </button>
                 <button
                   type="button"
                   onClick={() => folderInputRef.current?.click()}
                   disabled={scanningFiles || loadingUpload}
                 >
-                  Choose folder
+                  选择文件夹
                 </button>
               </div>
               <p className="modal-upload-hint">
-                Supported files are added recursively; unsupported files are ignored.
+                自动扫描子文件夹，忽略不支持的文件。
               </p>
             </div>
 
@@ -1131,17 +1182,17 @@ function App() {
                             result.status === "error"
                               ? result.error
                               : result.cleanup_pending
-                                ? "Indexed; old-version cleanup will be retried"
+                                ? "已索引，稍后重试清理旧版本"
                               : result.status === "up_to_date"
-                                ? "Already up to date"
-                                : `${result.chunks} chunks indexed`
+                                ? "已是最新版本"
+                                : `已索引 ${result.chunks} 个片段`
                           }
                         >
                           {resultSucceeded ? "✓" : "✗"}
                         </span>
                       ) : (
                         <button
-                          className="modal-file-row-remove"
+                          className="modal-file-row-remove" aria-label={`移除 ${entry.relativePath}`}
                           onClick={(e) => {
                             e.stopPropagation();
                             setFiles((prev) =>
@@ -1163,8 +1214,8 @@ function App() {
             {skippedFiles.length > 0 && (
               <div className="modal-skipped-files">
                 <div className="modal-skipped-header">
-                  <span>{skippedFiles.length} ignored</span>
-                  <span>Unsupported, system, unsafe, or duplicate paths</span>
+                  <span>{skippedFiles.length} 个文件已忽略</span>
+                  <span>不支持的格式、系统文件、不安全路径或重复路径</span>
                 </div>
                 <div className="modal-skipped-list">
                   {skippedFiles.slice(0, 8).map((item, index) => (
@@ -1174,7 +1225,7 @@ function App() {
                     </div>
                   ))}
                   {skippedFiles.length > 8 && (
-                    <p>+ {skippedFiles.length - 8} more ignored files</p>
+                    <p>+ {skippedFiles.length - 8} 个其他已忽略的文件</p>
                   )}
                 </div>
               </div>
@@ -1188,15 +1239,13 @@ function App() {
               {loadingUpload ? (
                 <span className="modal-btn-loading">
                   <span className="modal-loader"></span>
-                  Uploading {uploadProgress?.completed || 0}/
+                  正在上传 {uploadProgress?.completed || 0}/
                   {uploadProgress?.total || files.length}
                 </span>
               ) : files.length > 0 ? (
-                `Upload & Index ${files.length} File${
-                  files.length !== 1 ? "s" : ""
-                }`
+                `上传并索引 ${files.length} 个文件`
               ) : (
-                "Upload & Index"
+                "上传并建立索引"
               )}
             </button>
 
@@ -1214,14 +1263,14 @@ function App() {
           <div className="upload-modal docmgr-modal" ref={docMgrPanelRef} role="dialog" aria-modal="true" aria-labelledby="documents-title">
             <div className="upload-modal-header">
               <div>
-                <span className="modal-eyebrow">KNOWLEDGE LIBRARY</span>
-                <h2 id="documents-title">Your documents</h2>
+                <span className="modal-eyebrow">知识库</span>
+                <h2 id="documents-title">我的文档</h2>
               </div>
 
               <button
                 className="modal-close-btn"
                 onClick={() => setShowDocMgr(false)}
-                aria-label="Close document manager"
+                aria-label="关闭文档管理"
               >
                 <svg
                   width="20"
@@ -1244,7 +1293,7 @@ function App() {
                   <span></span>
                   <span></span>
                 </div>
-                <p>Loading documents...</p>
+                <p>正在加载文档…</p>
               </div>
             ) : docsError ? (
               <div className="docmgr-error">
@@ -1262,9 +1311,9 @@ function App() {
                     <polyline points="13 2 13 9 20 9" />
                   </svg>
                 </div>
-                <p>No documents indexed yet</p>
+                <p>暂无已索引的文档</p>
                 <p className="docmgr-hint">
-                  Use the Upload panel to add documents.
+                  请通过上传面板添加文档。
                 </p>
               </div>
             ) : (
@@ -1277,7 +1326,7 @@ function App() {
                       </span>
                       <span className="docmgr-group-type">{fileType}</span>
                       <span className="docmgr-group-count">
-                        {docs.length} file{docs.length > 1 ? "s" : ""}
+                        {docs.length} 个文件
                       </span>
                     </div>
 
@@ -1294,7 +1343,7 @@ function App() {
                           </span>
 
                           <span className="docmgr-file-chunks">
-                            {doc.chunks ?? 0} chunks
+                            {doc.chunks ?? 0} 个片段
                           </span>
 
                           <button
@@ -1303,7 +1352,7 @@ function App() {
                               handleDeleteDoc(documentIdentifier, doc.source)
                             }
                             disabled={deletingDocument === documentIdentifier}
-                            title={`Delete ${doc.source}`}
+                            title={`删除 ${doc.source}`}
                           >
                             {deletingDocument === documentIdentifier ? (
                               <span className="docmgr-delete-loader"></span>
@@ -1349,7 +1398,7 @@ function App() {
                 <polyline points="1 20 1 14 7 14"></polyline>
                 <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
               </svg>
-              Refresh
+              刷新
             </button>
           </div>
         </div>
@@ -1360,7 +1409,7 @@ function App() {
           <button
             className="sidebar-toggle"
             onClick={() => setShowSidebar((prev) => !prev)}
-            aria-label={showSidebar ? "Close navigation" : "Open navigation"}
+            aria-label={showSidebar ? "关闭导航" : "打开导航"}
             aria-expanded={showSidebar}
           >
             <svg
@@ -1379,8 +1428,8 @@ function App() {
 
           <div className="topbar-title">
             <span className="topbar-title-copy">
-              <strong>{conversationId ? "Conversation" : "New conversation"}</strong>
-              <small>Grounded in your knowledge library</small>
+              <strong>{conversationId ? "当前会话" : "新建会话"}</strong>
+              <small>从资料中查找原文</small>
             </span>
             <span className={`topbar-status ${healthStatus}`}>
               <span
@@ -1394,7 +1443,7 @@ function App() {
           <button
             className="new-chat-btn-icon"
             onClick={newChat}
-            aria-label="New conversation"
+            aria-label="新建会话"
           >
             <svg
               width="18"
@@ -1422,19 +1471,19 @@ function App() {
                 </svg>
               </div>
 
-              <div className="welcome-eyebrow">YOUR PRIVATE KNOWLEDGE, READY</div>
+              <div className="welcome-eyebrow">中文会议 · 示例问题</div>
 
-              <h1 className="welcome-title">Ask your documents.<br /><span>Get grounded answers.</span></h1>
+              <h1 className="welcome-title">只记得几个线索？<br /><span>从那次讨论说起。</span></h1>
 
               <p className="welcome-desc">
-                Search, connect, and understand what you already know—with sources you can inspect and a pipeline you can see.
+                说说当时聊了什么，再从原文里核对细节。点击示例填入问题。
               </p>
 
               <div className="welcome-hints">
                 <button
                   type="button"
                   className="hint-item"
-                  onClick={() => setInput("What documents are available?")}
+                  onClick={() => setInput("我记得有次聊到流浪地球，选的什么档期来着？")}
                 >
                   <span className="hint-icon">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
@@ -1442,7 +1491,7 @@ function App() {
                       <polyline points="13 2 13 9 20 9"></polyline>
                     </svg>
                   </span>
-                  <span className="hint-copy"><strong>Browse the library</strong><small>See what is ready to search</small></span>
+                  <span className="hint-copy"><strong>电影档期</strong><small>《流浪地球》选了哪一档？</small></span>
                   <span className="hint-arrow" aria-hidden="true">↗</span>
                 </button>
 
@@ -1450,7 +1499,7 @@ function App() {
                   type="button"
                   className="hint-item"
                   onClick={() =>
-                    setInput("Summarize the key points from my documents.")
+                    setInput("我记得有次聊区块链，它当时起的是什么作用来着？")
                   }
                 >
                   <span className="hint-icon">
@@ -1463,7 +1512,7 @@ function App() {
                       <line x1="3" y1="18" x2="3.01" y2="18"></line>
                     </svg>
                   </span>
-                  <span className="hint-copy"><strong>Summarize key points</strong><small>Turn long documents into signal</small></span>
+                  <span className="hint-copy"><strong>数字基建</strong><small>区块链起了什么作用？</small></span>
                   <span className="hint-arrow" aria-hidden="true">↗</span>
                 </button>
 
@@ -1471,7 +1520,7 @@ function App() {
                   type="button"
                   className="hint-item"
                   onClick={() =>
-                    setInput("What are the main themes and topics covered?")
+                    setInput("我记得有人给投资组合取名字，叫什么来着？")
                   }
                 >
                   <span className="hint-icon">
@@ -1481,7 +1530,7 @@ function App() {
                       <line x1="12" y1="8" x2="12.01" y2="8"></line>
                     </svg>
                   </span>
-                  <span className="hint-copy"><strong>Connect the themes</strong><small>Find ideas across your sources</small></span>
+                  <span className="hint-copy"><strong>投资论坛</strong><small>那个投资组合叫什么？</small></span>
                   <span className="hint-arrow" aria-hidden="true">↗</span>
                 </button>
               </div>
@@ -1521,7 +1570,8 @@ function App() {
                   <>
                     {msg.role === "assistant" ? (
                       <div className="message-text">
-                        <ReactMarkdown>{msg.content}</ReactMarkdown>
+                        {msg.clarification || msg.sources?.some((s) => s.evidence_id)
+                          ? msg.content : <ReactMarkdown>{msg.content}</ReactMarkdown>}
                       </div>
                     ) : (
                       <div className="message-text">{msg.content}</div>
@@ -1531,17 +1581,25 @@ function App() {
                       <div className="message-routing">
                         <span className={`routing-badge ${msg.routing}`}>
                           {msg.routing === "rag"
-                            ? "Searched documents"
+                            ? "已检索文档"
                             : msg.routing === "direct"
-                              ? "Direct response"
+                              ? "直接回答"
                               : msg.routing === "greeting"
-                                ? "Quick reply"
+                                ? "快捷回复"
                                 : ""}
                         </span>
                       </div>
                     )}
 
-                    <SourceTags sources={msg.sources} />
+                    {msg.clarification && !msg.streaming && !messages.slice(index + 1).some(
+                      (m) => m.role === "assistant" && !m.failed && !m.streaming
+                    ) && (
+                      <ClarificationCard task={msg.clarification} onSelect={handleSend}
+                        disabled={loadingQuery || loadingConversation} />
+                    )}
+                    {msg.sources?.some((s) => s.evidence_id) ?
+                      msg.sources.map((ref) => <EvidencePanel key={ref.evidence_id} evidence={ref} />)
+                      : <SourceTags sources={msg.sources} />}
                   </>
                 )}
               </div>
@@ -1562,7 +1620,7 @@ function App() {
             <textarea
               className="chat-input"
               value={input}
-              placeholder="Ask your local knowledge base..."
+              placeholder="试着说说当时在讨论什么…"
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
               disabled={loadingQuery}
@@ -1571,9 +1629,9 @@ function App() {
 
             <button
               className="send-btn"
-              onClick={loadingQuery ? handleCancelQuery : handleSend}
+              onClick={loadingQuery ? handleCancelQuery : () => handleSend()}
               disabled={!loadingQuery && !input.trim()}
-              title={loadingQuery ? "Stop generation" : "Send"}
+              title={loadingQuery ? "停止生成" : "发送"}
             >
               {loadingQuery ? (
                 <svg
@@ -1602,8 +1660,8 @@ function App() {
           </div>
 
           <div className="input-footer">
-            <span>Your documents stay with your configured local services.</span>
-            <span><kbd>Enter</kbd> send &nbsp;·&nbsp; <kbd>Shift ↵</kbd> new line</span>
+            <span>回答依据可展开核对，请以原文为准。</span>
+            <span><kbd>Enter</kbd> 发送 &nbsp;·&nbsp; <kbd>Shift ↵</kbd> 换行</span>
           </div>
         </footer>
       </main>

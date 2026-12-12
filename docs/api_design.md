@@ -398,3 +398,26 @@ data: {}
 - group_type 可取 meeting、project、document。rank_score 是组内独立证据的 1/(10+rank) 之和，rank 从 1 开始。分数只用于同次排序，不能当作概率。
 - matched_clues 表示字面支持，partial_clues 表示中文近邻字对部分匹配，conflicts 记录明确否定或命中排除词的提示。每组 evidence 最多 3 条，保留原文与稳定引用标识。
 - recovery 用于查看检索候选。它不进入已保存的聊天文本，不表示已确认项目，也不代表最终引用。SSE 可能在候选之后出现生成错误，仍要检查 error 和 done。最终来源只看 sources。普通响应不增加此字段。
+
+## 模糊回忆与主动澄清
+
+设置 `MEMORY_RECOVERY_ENABLED=true` 和 `ADAPTIVE_CLARIFICATION_ENABLED=true`，重启后端。第二个开关默认关闭。普通问答沿用原协议，比较和概括继续走原路由。
+
+### 选择上一轮的候选
+
+`POST /rag/query` 和 `POST /rag/query/stream` 共用请求体。示例中的会话和版本须替换为上一轮返回值。
+
+```json
+{
+  "conversation_id": "abc",
+  "question": "第二个",
+  "feedback": {"session_id": "s1", "revision": 1, "option_id": "2"}
+}
+```
+
+- 选项为当前任务内的字符串编号，控制按钮使用 `none`、`unsure`、`cancel`。客户端不能传组过滤条件。纯文本可以只发原会话 ID 和“第二个”“好像提到过缓存”等内容。
+- 同步返回可选的 `action`、`recovery` 和 `clarification`。行动结果包括 ANSWER、CLARIFY、INSUFFICIENT、CANCELLED。RETRIEVE_MORE 是内部动作。每个任务最多追问两次、自动补检一次。
+- 流式返回 routing、status、token，保存成功后才推送 recovery、可选的 clarification、sources、done。done 携带 action。错误以 error 终止，过期或跨会话选择在同步请求返回 409，在流式请求返回 phase 为 clarification 的 error。网络中断后先检查历史再重试。
+- clarification 提供 session_id、revision、question、remaining_clarifications 和 options。每个选项包含 option_id、group_id、label、evidence。evidence 含 evidence_id、source、content 和可用的 utterance、page、chunk_index。会议发言编号与转录标题一致，页码和片段下标从零开始。
+- `GET /conversations/{id}` 只在当前待确认的助手消息上返回 clarification。追问依据来自选项，最终依据来自 sources。后者新增可选 quote、group_id、utterance、evidence_id，quote 是 content 的连续子串。旧消息仍可按文件名渲染。
+- 前端以中文显示步骤、进度和错误，保留模型标识、文件名和用户原文。当前标签页仅保存待确认的会话 ID，刷新后向服务端恢复选项。任务完成或新建会话后清除该引用。

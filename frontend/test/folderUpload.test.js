@@ -50,7 +50,7 @@ test("unsupported, system, and duplicate paths are ignored independently", () =>
   );
   assert.deepEqual(
     skipped.map((entry) => entry.reason),
-    ["Unsupported type .png", "System file", "Duplicate relative path"],
+    ["不支持的格式 .png", "系统文件", "相对路径重复"],
   );
 });
 

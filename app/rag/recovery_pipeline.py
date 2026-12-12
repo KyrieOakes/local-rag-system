@@ -3,7 +3,7 @@ import logging
 import time
 from dataclasses import dataclass
 
-from app.rag.clarification import ask
+from app.rag.clarification import ask, suggested_label
 from app.rag.evidence_evaluator import Citation, Decision, evaluate
 from app.schemas.clarification import RecoveryResult, RecoveryTask
 
@@ -19,7 +19,7 @@ class Outcome:
     actions: list[str]
 
 
-def resolve(task, initial, search, *, decide=evaluate, auto_search=True):
+def resolve(task, initial, search, *, decide=evaluate, auto_search=True, hint=None):
     """search(query_text, task) must respect the selected and excluded groups."""
     task = task.model_copy(deep=True)
     task.revision += 1
@@ -51,12 +51,15 @@ def resolve(task, initial, search, *, decide=evaluate, auto_search=True):
     if decision.action == "CLARIFY":
         labels = [c.quote for c in decision.citations]
         repeated = previous and set(labels) == {o.label for o in previous.options}
-        if task.clarification_count >= 2 or repeated or task.selected_group:
+        suggestion = suggested_label(hint, decision) if hint and previous else None
+        if task.clarification_count >= 2 or (repeated and not suggestion) or task.selected_group:
             decision = Decision("INSUFFICIENT", reason="clarification_limit")
         else:
             task.clarification_count += 1
             task.status = "WAITING_FOR_USER"
             task.pending = ask(task, decision)
+            if suggestion:
+                task.pending.question = f"补充的线索更接近「{suggestion}」。要按这一项查吗？"
             return Outcome(task, result, task.pending.question, (), actions + ["CLARIFY"])
     if decision.action == "ANSWER":
         task.status = "COMPLETED"
