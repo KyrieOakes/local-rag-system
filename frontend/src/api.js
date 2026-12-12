@@ -3,6 +3,7 @@
  *
  * 封装所有与 FastAPI 后端的 HTTP 请求：
  * - currentModel() — GET /rag/model，获取回答模型
+ * - evaluationReplay(key, signal) — GET /evaluation/replays/{key}，只读取已导出的逐题记录
  * - uploadDocument(file) — POST /documents/upload，上传单个文件
  * - uploadDocuments(entries) — 分批调用 POST /documents/upload-batch，上传文件及相对路径
  * - queryRag({question, conversationId, history, forceRag}) — POST /rag/query，发送 RAG 查询
@@ -27,6 +28,11 @@ const api = axios.create({
 
 export async function currentModel() {
   const res = await api.get('/rag/model', { timeout: 6000 });
+  return res.data;
+}
+
+export async function evaluationReplay(key, signal) {
+  const res = await api.get('/evaluation/replays/' + encodeURIComponent(key), { signal, timeout: 8000 });
   return res.data;
 }
 

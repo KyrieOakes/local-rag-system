@@ -73,6 +73,7 @@ The ingestion pipeline fingerprint includes collection, embedding endpoint/model
 ### Backend
 
 - `app/main.py` — FastAPI app, configurable CORS, request IDs, optional `X-API-Key`, route registration and conversation-memory worker lifecycle.
+- `app/api/evaluation.py` — `GET /evaluation/replays/{key}` serves size-bounded, digest-verified replays from the ignored recovery directory. Loopback only unless APP_API_KEY is configured and checked by middleware.
 - `app/api/health.py` — `GET /health` liveness and `GET /health/ready` dependency readiness.
 - `app/api/documents.py` — streamed single/batch uploads, optional folder `relative_paths` manifest, duplicate-path rejection, bounded parallel batch ingestion, per-file failure isolation, list, delete-by-ID/source compatibility and safe error mapping.
 - `app/api/rag.py` — `GET /rag/model` returns the configured chat provider and model ID only, plus synchronous JSON query and SSE stream; `TOP_K` comes from settings and SSE status payloads expose factual phase state/timing/metadata.
@@ -166,6 +167,11 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Phase 7: `app/rag/prompt.py` and `evidence_evaluator.py` ask for 1–3 statements with aligned literal spans within the same judge call. `answer_guard.py` applies conservative lexical checks. If a single verified excerpt would be shown because the first answer failed validation, `evidence_evaluator.py` allows one text-only rewrite using the original question and that excerpt. It reuses the same guard and fixed citation. Explicit quote requests skip rewriting. Injected judges must explicitly supply a rewrite callback to simulate this path. Use the offline review to assess semantic quality. `recovery_pipeline.py` returns paragraphs separated by a blank line or falls back to verified excerpts. Optional zero-based `SourceChunk.claim_index` persists through JSON, SSE and history. `frontend/src/clarification.js` and Thread render statement-specific sources, with a flat fallback for older messages.
 - `evaluation.run_recovery_eval --production-only` runs E+ only. `evaluation.recovery_metrics` writes `metrics-v2.json` with gold fact coverage and statement binding. `evaluation.review_recovery_answers` is a separate local-only, paired model review. Keep raw reviews under the ignored run directory. See `docs/grounded-answer-evaluation.md`.
 
+### Evaluation page
+
+- `frontend/src/evaluation/` is loaded via `#/evaluation`. The current chat and draft remain mounted. Overview and method read the checked-in aggregate snapshot. Review alone requests the matching private replay via the configured API.
+- `python -m evaluation.build_showcase --run NAME --date YYYY-MM-DD` validates both six-arm, non-frozen splits against the registry, manifests, recomputed scores and `metrics-v2.json`. Commit only `frontend/src/evaluation/snapshot.json`. Never copy replays, raw prompts or excerpts into the frontend or Git. Run from the repository root. See `evaluation/README.md` for the full procedure.
+
 ### Infrastructure and tests
 
 - Qdrant is pinned to `qdrant/qdrant:v1.18.2` in Compose. Hybrid rollout must use a new collection with `RETRIEVAL_INDEX_SCHEMA=hybrid`; do not point that schema at the legacy unnamed-vector collection.
@@ -173,7 +179,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 293 Python unittest cases plus 24 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 302 Python unittest cases plus 29 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

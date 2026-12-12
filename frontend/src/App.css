@@ -79,6 +79,16 @@ main {
   isolation: isolate;
   background: var(--canvas);
 }
+main[hidden] { display: none; }
+.back-chat {
+  font-size: 14px;
+  color: var(--blue);
+  font-weight: 550;
+  height: 38px;
+  padding: 0 10px;
+  gap: 4px;
+}
+.back-chat:hover { background: var(--tint); }
 .home::before {
   content: "";
   position: absolute;
@@ -175,7 +185,7 @@ main {
   font-weight: 500;
   font-size: 14px;
 }
-.nav-actions > .new-chat {
+.nav-actions > .new-chat, .nav-actions > button[aria-current="page"] {
   background: var(--selected);
   color: var(--blue);
   font-weight: 600;

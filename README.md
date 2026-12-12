@@ -15,10 +15,10 @@
 | 检索与精排 | 兼容旧 dense collection；可选 BM25、dense+BM25 RRF/DBSF 融合与 Cross-Encoder | Hybrid 默认关闭，需新 collection 重建并用评估证明收益 |
 | 对话上下文 | SQLite 原文、完整 turn 双上限 Sliding Window、待压缩缓冲、结构化滚动摘要、客户端尾部对账、统一 token 预算 | 离线 tokenizer 是保守估算；尚无跨会话用户画像 |
 | 流式输出 | SSE 真实阶段 start/complete/warning、耗时、候选数、上下文 token、token/sources/error/done；前端实时流水线 | SSE 开始后不能再修改 HTTP 状态码 |
-| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、文件夹上传、浅色和深色外观 | 会话搜索只匹配标题，浏览器端到端测试尚未纳入 CI |
+| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、文件夹上传、浅色和深色外观 | 会话搜索只匹配标题，浏览器端到端测试尚未纳入 CI |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 293 项 Python 测试、24 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
+| 质量保障 | 302 项 Python 测试、29 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
 
 ## 架构
 
@@ -99,7 +99,14 @@ python -m scripts.run_memory_demo --projects
 - `--projects` 使用独立的开发集合 `memory_eval_zh_dev_v1`，包含模拟项目与部分会议。请保留该集合的评估快照，上传和删除会改变索引。
 - 去掉 `--projects` 使用 22 场真实中文会议的 `memory_zh_v1`。可以问“我记得有场讨论人工智能的会议，具体讨论的是哪个行业的应用来着？”真实模型有时会直接回答或无法判断。
 - 启动命令会打开本地 API 8001 和 Vite 5173，按 Ctrl+C 一起退出。两种模式分别使用独立会话库，沿用本机环境中的模型连接，进程内启用澄清和混合检索。普通启动的证据决策预算是 768，演示脚本使用 1536，可在命令前设 `EVIDENCE_OUTPUT_TOKENS`。该参数也会从上下文中预留相同空间。
-- [多轮对照与失败案例](docs/memory-recovery-evaluation.md) 记录首轮 60 道实测题。保留集提升来自模拟歧义题。会议转写有冲突时，引用可能同时包含不一致的人名。[接口说明](docs/api_design.md) 和 [评估说明](evaluation/README.md) 提供详细口径。
+
+### 评估与逐题复盘
+
+打开侧边栏「评估」或访问[本机评估页](http://127.0.0.1:5173/#/evaluation)。它展示已完成的离线实测，切换聊天模型或上传文件不会重算报告。点左上角隐藏侧栏，屏幕共享时可以收起对话标题。
+
+2026-12-12 的 `recall_20261212` 批次使用本机模型和两套独立集合，每道题运行 A 到 E+ 六种策略，按 `answer-v2` 计分。默认展示 24 道保留题。可答题中，C 通过 13/20，D 开启追问后通过 19/20。新增的 6 题全部是有脚本反馈的模拟歧义题。E+ 通过 19/20，另有 4/4 正确拒答。真实会议可答题通过 5/6，不能将总体结果外推到真实用户。
+
+点「复盘 6 道变化题」比较追问前后，再点「E+ 未通过」查看引文冲突。「评测方法」说明分母、原文位置、延迟和运行配置。公开仓库只保存汇总，逐题复盘需要[本地导出](evaluation/README.md#评估页导出)和[只读接口](docs/api_design.md#评估记录)。[首轮报告](docs/memory-recovery-evaluation.md)和[早期正文对照](docs/grounded-answer-evaluation.md)仅用于追溯历史。
 
 ## 上下文是怎么处理的
 
@@ -523,7 +530,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 293 项，前端 Node 测试为 24 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
+截至 2026-12-12，后端离线测试为 302 项，前端 Node 测试为 29 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -570,7 +577,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   293 项离线 unittest
+tests/                   302 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI
@@ -589,7 +596,7 @@ docker-compose.yml       Qdrant；full profile 含前后端
 - 会话消息和 query trace 尚未持久化每次回答实际使用的 provider/model 快照，历史回答无法按 DeepSeek、Hermes、Qwen 或具体模型 revision 精确归因。
 - Memory Worker 只在无活跃查询时启动新摘要任务，但同步模型调用开始后无法抢占；单机部署可避免同时启动多个摘要，横向扩展仍需共享队列和分布式租约。
 - JSONL 和阶段耗时提供调试线索，但还没有 Prometheus/OpenTelemetry、告警和 trace 后端。
-- 还缺真实依赖集成测试、浏览器 E2E、并发/背压压测、故障注入和生成质量评估。
+- 中文回忆已有本机六策略实测。仍需跨域独立样本、人工语义复核、真实依赖持续集成、并发和背压压测。
 - 前端已拆分会话、输入、回答和文档组件。浏览器端到端测试尚需纳入 CI。
 
 这些边界是面试中应主动说明的工程取舍，不应包装成已经实现的企业级能力。

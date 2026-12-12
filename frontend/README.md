@@ -58,6 +58,7 @@ routing → (status | recovery | clarification | token)* → sources → done
 
 ```text
 src/App.jsx           布局、面板、快捷键和外观
+src/evaluation/       评估概览、同题回放、评测方法和脱敏汇总
 src/useChat.js        会话切换、流式消息和待澄清会话恢复
 src/components/       导航、输入、回答、证据、文档和设置
 src/presentation.js   模型名、日期分组和对话展示
@@ -67,6 +68,12 @@ src/index.css         基础样式和系统字体
 ```
 
 页面打开和切回窗口时读取 `GET /rag/model`。本地 `local/UD-Q4_K_M` 在本项目中显示为「本地-Qwen4」。云端名称来自后端配置。切换检索方式不会改变模型。
+
+## 评估页
+
+从侧边栏「评估」进入 `#/evaluation`。页面懒加载，隐藏聊天区时保留输入和会话。上方可切换概览、逐题复盘、评测方法，默认显示保留集。评测标题中的模型来自固定快照，左下角显示实时对话模型。
+
+概览和方法使用 `src/evaluation/snapshot.json`，仅有汇总。进入复盘才请求 `GET /evaluation/replays/{key}`，沿用 API 地址和密钥。若本机缺少匹配的文件，可继续查看汇总和方法，恢复文件后点「重试」。[生成流程](../evaluation/README.md#评估页导出)需要在仓库根目录执行。请勿将原文、题目或逐题答案复制进前端目录。
 
 ## 容器
 

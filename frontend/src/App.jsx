@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { currentModel, listDocuments } from "./api";
 import { modelLabel } from "./presentation";
 import useChat from "./useChat";
@@ -10,6 +10,13 @@ import { Composer, Suggestions } from "./components/Composer";
 import Thread from "./components/Thread";
 import Icon from "./components/Icon";
 import "./App.css";
+
+const EvaluationPage = lazy(() => import("./evaluation/EvaluationPage"));
+const onEvaluation = () => window.location.hash === "#/evaluation";
+function subscribePage(listener) {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
 
 const projects = import.meta.env.VITE_MEMORY_PROJECTS === "true";
 
@@ -44,6 +51,10 @@ function Drawer({ children, onClose }) {
 
 export default function App() {
   const chat = useChat();
+  const evaluation = useSyncExternalStore(subscribePage, onEvaluation);
+  useEffect(() => {
+    document.title = evaluation ? "评估 · Local RAG" : "个人知识库 · Local RAG";
+  }, [evaluation]);
   const inputRef = useRef(null);
   const [input, setInput] = useState("");
   const [force, setForce] = useState(false);
@@ -103,20 +114,31 @@ export default function App() {
 
   function close() { setPanel(""); }
   function open(name) {
+    if (name === "evaluation") {
+      close();
+      window.location.hash = "/evaluation";
+      return;
+    }
     if (name === "library") refreshDocuments();
     setPanel(name);
   }
 
+  function returnToChat() {
+    close();
+    if (evaluation) window.location.hash = "/";
+  }
+
   function newChat() {
     if (chat.loading) return;
-    close();
+    returnToChat();
     setInput("");
     chat.reset();
     requestAnimationFrame(() => inputRef.current?.focus());
   }
 
   function navigate(id) {
-    close();
+    returnToChat();
+    if (evaluation && chat.conversationId === id) return;
     setInput("");
     chat.select(id);
   }
@@ -143,7 +165,7 @@ export default function App() {
   });
 
   const label = modelLabel(model) || (status === "checking" ? "连接中…" : "未连接");
-  const sidebar = <Sidebar chat={chat} mobile={mobile} open={open} onClose={close}
+  const sidebar = <Sidebar chat={chat} evaluation={evaluation} mobile={mobile} open={open} onClose={close}
     count={documents.pending || documents.failed ? null : documents.items.length}
     model={label} status={status} onNew={newChat} onSelect={navigate} />;
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
@@ -152,28 +174,35 @@ export default function App() {
   // Discard the drawer when the persistent desktop navigation takes over.
   if (!mobile && panel === "drawer") setPanel("");
   const hidden = mobile || collapsed;
+  const sideButton = <IconButton name="sidebar" label={hidden ? "显示侧栏" : "隐藏侧栏"}
+    onClick={() => {
+      if (mobile) open("drawer");
+      else {
+        setCollapsed(!collapsed);
+        localStorage.setItem("rag.collapsed", collapsed ? "no" : "yes");
+      }
+    }}/>;
+  const themeButton = <IconButton name={dark ? "sun" : "moon"} label={dark ? "切换浅色" : "切换深色"}
+    onClick={() => setTheme(dark ? "light" : "dark")} />;
   const title = chat.conversations.find(c => c.id === chat.conversationId)?.title || chat.messages[0]?.content;
 
   return (
     <div className={`workspace ${hidden ? "collapsed" : ""}`}>
       {!mobile && <aside inert={collapsed}>{sidebar}</aside>}
       {mobile && panel === "drawer" && <Drawer onClose={close}>{sidebar}</Drawer>}
-      <main className={home ? "home" : "chat"}>
+      {evaluation && <main className="evaluation">
+        <Suspense fallback={<div className="loading" role="status">正在打开评估…</div>}>
+          <EvaluationPage sideButton={sideButton} themeButton={themeButton} onBack={returnToChat} />
+        </Suspense>
+      </main>}
+      <main hidden={evaluation} className={home ? "home" : "chat"}>
         <header className="topbar">
-          <IconButton name="sidebar" label={hidden ? "显示侧栏" : "隐藏侧栏"}
-            onClick={() => {
-              if (mobile) open("drawer");
-              else {
-                setCollapsed(!collapsed);
-                localStorage.setItem("rag.collapsed", collapsed ? "no" : "yes");
-              }
-            }}/>
+          {sideButton}
           {hidden && <IconButton label="新建对话" name="compose" onClick={newChat}/>}
           {hidden ? <button className="mini-model" title={label} onClick={() => open("settings")}>
             <span className={`led ${status}`} /><span>{label}</span>
           </button> : <div className="top-title">{home ? "知识库问答" : title}</div>}
-          <IconButton name={dark ? "sun" : "moon"} label={dark ? "切换浅色" : "切换深色"}
-            onClick={() => setTheme(dark ? "light" : "dark")} />
+          {themeButton}
           <button className="upload-link" aria-label="上传文档" onClick={() => open("upload")}>
             <Icon name="upload" size={17}/><span>上传文档</span>
           </button>

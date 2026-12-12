@@ -476,3 +476,45 @@ data: {}
 `claim_index` 是按空行分段后从 0 开始的序号。多条来源可以指向同一段。同一规则适用于同步响应、流式 `sources` 和会话记录。客户端先拼接全部 token，再根据序号展示引用。明确索取原话、改写降级或旧记录可能没有序号，仍按列表显示所有依据。常规 RAG 响应无需提供该字段。
 
 模型选中的原句须为送入本次判断的连续文本。编号越界、跨组或引用不实会停止回答。原文可信但改写有风险时，仅呈现已核验的引文。正文包含原文未提及的数字或颠倒否定关系时可能触发此回退。字面规则无法覆盖所有语义变化。
+
+## 评估记录
+
+### `GET /evaluation/replays/{key}`
+
+评估页按需读取[导出工具](../evaluation/README.md#评估页导出)准备的本机逐题记录。`key` 是前端汇总指定的 64 位小写十六进制 SHA-256。请求不接受服务器路径、集合名或查询文本，不调用模型。
+
+下面是请求形式和缩略结构示意，省略其余题目与策略。示例仅用于说明字段。
+
+```http
+GET /evaluation/replays/{key} HTTP/1.1
+Host: 127.0.0.1:8001
+```
+
+```json
+{
+  "run": "sample",
+  "split": "test",
+  "cases": [
+    {
+      "id": "example",
+      "kind": "absent",
+      "source": "project",
+      "question": "这次例会的座位号是多少？",
+      "facts": [],
+      "trials": {
+        "E+": {
+          "success": true, "failure": null, "hit": false,
+          "evidence": true, "correct": false, "linked": false,
+          "actions": ["INSUFFICIENT"], "reason": "no_fact", "turns": [],
+          "answer": "原文不足以确认。", "refs": [], "seconds": 1.2
+        }
+      }
+    }
+  ]
+}
+```
+
+- `200` 返回经过摘要核对的 JSON 字节，`Cache-Control: private, no-store`，`X-Content-Type-Options: nosniff`。`turns` 通过当次选项和脚本规则重建。`refs` 包含相对来源、发言编号、原文片段、段落序号及匹配事实。
+- `401` 表示已配置密钥但未提供正确的 `X-API-Key`。未配置密钥时，仅允许环回客户端，其他来源返回 `403`。请勿通过未鉴权的本机反向代理对外公开本服务。
+- `404` 表示本机无文件、文件不可读或为符号链接。`409` 表示大于 3 MiB 或摘要不匹配。`422` 表示键格式错误。
+- 原件与完整逐题数据保存在 Git 忽略目录。公开汇总不含题目、正确答案和引文。

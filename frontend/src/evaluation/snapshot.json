@@ -1,0 +1,527 @@
+{
+  "run": "recall_20261212",
+  "date": "2026-12-12",
+  "code": "9ce98f5925c908238269a913c5a2f6d85ee1a8d4",
+  "metric": "answer-v2",
+  "settings": {
+    "llm_model": "local/UD-Q4_K_M",
+    "embedding_model": "text-embedding-qwen3-embedding-4b",
+    "reranker_model": "BAAI/bge-reranker-base",
+    "reranker_candidate_top_n": 20,
+    "hybrid_fusion": "rrf",
+    "hybrid_prefetch_top_n": 40,
+    "evidence_output_tokens": 1536
+  },
+  "splits": {
+    "test": {
+      "count": 24,
+      "arms": [
+        {
+          "key": "A",
+          "success": {
+            "n": 12,
+            "d": 20,
+            "percent": 60.0
+          },
+          "refusal": {
+            "n": 4,
+            "d": 4,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 0,
+            "d": 6,
+            "percent": 0.0
+          },
+          "latency": [
+            4.0,
+            7.29
+          ]
+        },
+        {
+          "key": "B",
+          "success": {
+            "n": 13,
+            "d": 20,
+            "percent": 65.0
+          },
+          "refusal": {
+            "n": 4,
+            "d": 4,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 0,
+            "d": 6,
+            "percent": 0.0
+          },
+          "latency": [
+            4.44,
+            7.37
+          ],
+          "gained": 1,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        },
+        {
+          "key": "C",
+          "success": {
+            "n": 13,
+            "d": 20,
+            "percent": 65.0
+          },
+          "refusal": {
+            "n": 4,
+            "d": 4,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 0,
+            "d": 6,
+            "percent": 0.0
+          },
+          "latency": [
+            4.34,
+            6.97
+          ],
+          "gained": 0,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        },
+        {
+          "key": "D",
+          "success": {
+            "n": 19,
+            "d": 20,
+            "percent": 95.0
+          },
+          "refusal": {
+            "n": 4,
+            "d": 4,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "latency": [
+            5.07,
+            7.18
+          ],
+          "gained": 6,
+          "lost": 0,
+          "projectAmbiguousGains": 6
+        },
+        {
+          "key": "E",
+          "success": {
+            "n": 19,
+            "d": 20,
+            "percent": 95.0
+          },
+          "refusal": {
+            "n": 4,
+            "d": 4,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "latency": [
+            5.17,
+            7.18
+          ],
+          "gained": 0,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        },
+        {
+          "key": "E+",
+          "success": {
+            "n": 19,
+            "d": 20,
+            "percent": 95.0
+          },
+          "refusal": {
+            "n": 4,
+            "d": 4,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "latency": [
+            5.18,
+            7.68
+          ],
+          "gained": 0,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        }
+      ],
+      "kinds": {
+        "explicit": {
+          "n": 4,
+          "d": 4,
+          "percent": 100.0
+        },
+        "unique": {
+          "n": 3,
+          "d": 4,
+          "percent": 75.0
+        },
+        "ambiguous": {
+          "n": 6,
+          "d": 6,
+          "percent": 100.0
+        },
+        "wrong": {
+          "n": 4,
+          "d": 4,
+          "percent": 100.0
+        },
+        "joint": {
+          "n": 2,
+          "d": 2,
+          "percent": 100.0
+        },
+        "absent": {
+          "n": 4,
+          "d": 4,
+          "percent": 100.0
+        }
+      },
+      "sources": {
+        "meeting": {
+          "count": 6,
+          "success": {
+            "n": 5,
+            "d": 6,
+            "percent": 83.3
+          }
+        },
+        "project": {
+          "count": 18,
+          "success": {
+            "n": 14,
+            "d": 14,
+            "percent": 100.0
+          }
+        }
+      },
+      "details": {
+        "recall": {
+          "n": 20,
+          "d": 20,
+          "percent": 100.0
+        },
+        "action": {
+          "n": 24,
+          "d": 24,
+          "percent": 100.0
+        },
+        "clarification": {
+          "n": 6,
+          "d": 6,
+          "percent": 100.0
+        },
+        "unnecessary": {
+          "n": 0,
+          "d": 10,
+          "percent": 0.0
+        },
+        "evidence": {
+          "n": 19,
+          "d": 20,
+          "percent": 95.0
+        },
+        "citations": {
+          "n": 22,
+          "d": 23,
+          "percent": 95.7
+        },
+        "fact_coverage": {
+          "n": 22,
+          "d": 22,
+          "percent": 100.0
+        },
+        "statement_binding": {
+          "n": 21,
+          "d": 22,
+          "percent": 95.5
+        },
+        "paraphrased": 16,
+        "fallback": 4,
+        "first": [
+          4.73,
+          7.68
+        ],
+        "max_asks": 1,
+        "max_extra": 1,
+        "mixed": 0
+      },
+      "dataset": "05cfddd2782f137db26925074dcadb2f9db594db746717c33b66cacc90ff45b1",
+      "replayKey": "c0c2f0fb424c52da0b86c36fd99b8d01dbc7766b0ded992a8bb6db5fd084831a"
+    },
+    "dev": {
+      "count": 36,
+      "arms": [
+        {
+          "key": "A",
+          "success": {
+            "n": 19,
+            "d": 30,
+            "percent": 63.3
+          },
+          "refusal": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 0,
+            "d": 9,
+            "percent": 0.0
+          },
+          "latency": [
+            3.39,
+            6.66
+          ]
+        },
+        {
+          "key": "B",
+          "success": {
+            "n": 21,
+            "d": 30,
+            "percent": 70.0
+          },
+          "refusal": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 0,
+            "d": 9,
+            "percent": 0.0
+          },
+          "latency": [
+            3.36,
+            6.63
+          ],
+          "gained": 2,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        },
+        {
+          "key": "C",
+          "success": {
+            "n": 21,
+            "d": 30,
+            "percent": 70.0
+          },
+          "refusal": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 0,
+            "d": 9,
+            "percent": 0.0
+          },
+          "latency": [
+            3.57,
+            7.06
+          ],
+          "gained": 0,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        },
+        {
+          "key": "D",
+          "success": {
+            "n": 30,
+            "d": 30,
+            "percent": 100.0
+          },
+          "refusal": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 9,
+            "d": 9,
+            "percent": 100.0
+          },
+          "latency": [
+            4.18,
+            7.06
+          ],
+          "gained": 9,
+          "lost": 0,
+          "projectAmbiguousGains": 9
+        },
+        {
+          "key": "E",
+          "success": {
+            "n": 30,
+            "d": 30,
+            "percent": 100.0
+          },
+          "refusal": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 9,
+            "d": 9,
+            "percent": 100.0
+          },
+          "latency": [
+            4.18,
+            7.12
+          ],
+          "gained": 0,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        },
+        {
+          "key": "E+",
+          "success": {
+            "n": 30,
+            "d": 30,
+            "percent": 100.0
+          },
+          "refusal": {
+            "n": 6,
+            "d": 6,
+            "percent": 100.0
+          },
+          "ambiguous": {
+            "n": 9,
+            "d": 9,
+            "percent": 100.0
+          },
+          "latency": [
+            4.19,
+            7.25
+          ],
+          "gained": 0,
+          "lost": 0,
+          "projectAmbiguousGains": 0
+        }
+      ],
+      "kinds": {
+        "explicit": {
+          "n": 6,
+          "d": 6,
+          "percent": 100.0
+        },
+        "unique": {
+          "n": 6,
+          "d": 6,
+          "percent": 100.0
+        },
+        "ambiguous": {
+          "n": 9,
+          "d": 9,
+          "percent": 100.0
+        },
+        "wrong": {
+          "n": 6,
+          "d": 6,
+          "percent": 100.0
+        },
+        "joint": {
+          "n": 3,
+          "d": 3,
+          "percent": 100.0
+        },
+        "absent": {
+          "n": 6,
+          "d": 6,
+          "percent": 100.0
+        }
+      },
+      "sources": {
+        "meeting": {
+          "count": 10,
+          "success": {
+            "n": 10,
+            "d": 10,
+            "percent": 100.0
+          }
+        },
+        "project": {
+          "count": 26,
+          "success": {
+            "n": 20,
+            "d": 20,
+            "percent": 100.0
+          }
+        }
+      },
+      "details": {
+        "recall": {
+          "n": 30,
+          "d": 30,
+          "percent": 100.0
+        },
+        "action": {
+          "n": 36,
+          "d": 36,
+          "percent": 100.0
+        },
+        "clarification": {
+          "n": 9,
+          "d": 9,
+          "percent": 100.0
+        },
+        "unnecessary": {
+          "n": 0,
+          "d": 15,
+          "percent": 0.0
+        },
+        "evidence": {
+          "n": 30,
+          "d": 30,
+          "percent": 100.0
+        },
+        "citations": {
+          "n": 33,
+          "d": 33,
+          "percent": 100.0
+        },
+        "fact_coverage": {
+          "n": 33,
+          "d": 33,
+          "percent": 100.0
+        },
+        "statement_binding": {
+          "n": 33,
+          "d": 33,
+          "percent": 100.0
+        },
+        "paraphrased": 29,
+        "fallback": 1,
+        "first": [
+          3.92,
+          7.25
+        ],
+        "max_asks": 1,
+        "max_extra": 1,
+        "mixed": 0
+      },
+      "dataset": "f297c82da6bb1c11fd86ae1aa89c824bb3d6b570fba28fb6bc81577212ef7881",
+      "replayKey": "0267b62316e369903ee63919bceff61752153b9bcb323efb7c78d32d8772b704"
+    }
+  }
+}

@@ -316,3 +316,53 @@ python -m evaluation.review_recovery_answers v1 grounded7b
 ```
 
 最后一项是独立的本机模型复核，按题号打散版本顺序，仅处理双方都有回答的 E+ 题。每次提交同一问题的两条答案及各自的引文。输出保存在候选版本的 `review/` 下，含版本顺序、输入指纹、评审模型和评分，可断点继续。来源不同或输入指纹改变时停止。它受同模型偏好影响，不能等同于人工验收。人工抽查应覆盖时间改写、否定、提议、人物归属和多条结论，并单独记录结论是否超出证据。评分口径见[回答质量对照](../docs/grounded-answer-evaluation.md)。
+
+## 评估页导出
+
+[本机评估页](http://127.0.0.1:5173/#/evaluation) 默认展示保留集。概览读取随前端构建的离线汇总，逐题内容只在本机按需读取。显示模型取自运行配置。对话页切换模型、上传和删除文件均不会更新该报告。
+
+### 从已有试验重建页面
+
+以下为 2026-12-12 已完成的批次。需要本机保留两个划分的语料、标注、索引登记、配置和全量逐题输出。不要用新模型续写旧批次。
+
+```bash
+conda activate localrag
+python -m evaluation.recovery_metrics --run recall_20261212
+python -m evaluation.build_showcase --run recall_20261212 --date 2026-12-12
+```
+
+导出程序校验项目组的索引内容指纹、题型数量、划分、路由方式、实验臂顺序、Git 版本、提示词和配置。使用 `score` 和 `summarize` 重算，逐行对照 `metrics-v2.json`。只有两个划分都完整才写入。在 Vite 开发环境中刷新页面，生产构建需重建前端。
+
+- `frontend/src/evaluation/snapshot.json` 只包含数字、版本、模型参数和摘要值，可以提交。
+- `data/processed/vcsum/recovery/replays/<sha256>.json` 存放逐题问题、标注事实、脚本选择、实际回答和引文。该目录不入库。后端用摘要值验证文件内容。页面只接受同一批次、划分、题量和可答、拒答统计相符的记录。
+- 没有原始数据的环境可以查看概览与方法。不要用其他运行的逐题文件替换当前批次。重建相同运行名和日期无法保证模型输出逐字相同。
+
+### 复现实验设置
+
+只有准备好上述两套专用索引后才执行。本机需启动 Splash、LM Studio 的向量服务和 Qdrant，且已缓存重排模型。当前展示批次的评测代码为 `9ce98f5`。重跑时另选名称，把日期改成实测当天。
+
+```bash
+conda activate localrag
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 NO_PROXY=127.0.0.1,localhost
+export LLM_PROVIDER=local RETRIEVAL_INDEX_SCHEMA=hybrid RETRIEVAL_MODE=hybrid
+export MEMORY_RECOVERY_ENABLED=true ADAPTIVE_CLARIFICATION_ENABLED=true
+export EVIDENCE_OUTPUT_TOKENS=1536
+export RUN=recall_new
+QDRANT_COLLECTION=memory_eval_zh_dev_v1 python -m evaluation.run_recovery_eval dev --run "$RUN"
+QDRANT_COLLECTION=memory_eval_zh_test_v1 python -m evaluation.run_recovery_eval test --run "$RUN"
+python -m evaluation.recovery_metrics --run "$RUN"
+python -m evaluation.build_showcase --run "$RUN" --date "$(date +%F)"
+```
+
+### 本次口径
+
+| 划分 | A 向量 | B 混合 | C 重排 | D 追问 | E 限定重查 | E+ 主动补检 | E+ 无答案正确拒答 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 保留集 24 | 12/20 | 13/20 | 13/20 | 19/20 | 19/20 | 19/20 | 4/4 |
+| 开发集 36 | 19/30 | 21/30 | 21/30 | 30/30 | 30/30 | 30/30 | 6/6 |
+
+同一题的相同调用会复用，耗时仍按每次实测值计入。六种策略构成配对对照。A 到 C 遇到需澄清的情况都停止。D 借助脚本回复，从同一批候选作答。C → D 保留集新增通过 6 题，退步 0 题，全部新增来自模拟歧义题。完成耗时中位数从 4.34 秒增加到 5.07 秒。E 和 E+ 在这批题上没有新增通过。
+
+E+ 的分母分别为可答题 20、无答案题 4、标注事实 22、引文 23 和回答单元 22。命中前三组 20/20，事实覆盖 22/22，引文支持 22/23，回答单元与引用对应 21/22。16 次生成短答，4 次回退到引文。真实会议题 5/6，模拟项目可答题 14/14。24 题完成耗时中位数 5.18 秒，P95 取升序第 23 个值，为 7.68 秒。未计用户等待、页面渲染与网络访问本应用的时间。
+
+评分版本是 `answer-v2`。逐条核对目标组、来源、发言、位置、事实的肯定表述和段落对应关系。引文回退整段视作一个单元。无答案题要求在预算内确实证据不足、没有附引文且原因可接受。开发集和保留集按组隔离，保留集已用于回归。小样本、模板项目、自动反馈和字面匹配限制了外推，也无法证明表达自然或完全无幻觉。
