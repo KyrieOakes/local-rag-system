@@ -46,3 +46,39 @@ class RecoveryResult(BaseModel):
     rank_constant: int
     ranked_chunks: int
     candidates: list[CandidateGroup] = Field(max_length=3)
+
+
+class Choice(BaseModel):
+    option_id: str
+    group_id: str
+    label: str
+    evidence: CandidateEvidence
+
+
+class Clarification(BaseModel):
+    session_id: str
+    revision: int
+    question: str
+    options: list[Choice] = Field(min_length=2, max_length=3)
+    remaining_clarifications: int = Field(ge=0, le=1)
+
+
+class Feedback(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=1, max_length=64)
+    revision: int = Field(gt=0)
+    option_id: str = Field(min_length=1, max_length=64)
+
+
+class RecoveryTask(BaseModel):
+    session_id: str
+    collection: str
+    revision: int = 0
+    query: RecoveryQuery
+    excluded_groups: list[str] = Field(default_factory=list)
+    selected_group: str | None = None
+    clarification_count: int = Field(default=0, ge=0, le=2)
+    extra_searches: int = Field(default=0, ge=0, le=1)
+    pending: Clarification | None = None
+    status: Literal["SEARCHING", "REFINING", "WAITING_FOR_USER", "COMPLETED",
+                    "INSUFFICIENT", "CANCELLED"] = "SEARCHING"
