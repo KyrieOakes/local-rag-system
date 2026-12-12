@@ -105,6 +105,93 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(exact.answer, f"「{text}」")
         self.assertIsNone(exact.citations[0].claim_index)
 
+    def test_demonstrative_does_not_discard_a_verified_name(self):
+        question = "我记得有人给投资组合取名字，叫什么来着？"
+        quote = "我投资我现在做了一个组合，叫人民币全球投资。"
+        claim = "那个投资组合叫“人民币全球投资”。"
+        out = self.answer(quote, quote, question, claim)
+        self.assertEqual(out.answer, claim)
+        self.assertEqual(out.citations[0].quote, quote)
+        self.assertEqual(out.citations[0].claim_index, 0)
+        bad = self.answer(quote, quote, question, "那个投资组合叫“人民币环球投资”。")
+        self.assertEqual(bad.answer, f"「{quote}」")
+
+    def test_short_answer_retry_uses_only_question_and_one_verified_excerpt(self):
+        quote = "接口二月开始实施。"
+        task, result = sample("原文前半段。" + quote + "未引用的下文。")
+        result.query.original_query = "我记得接口好像十月开始实施的，具体几月？"
+        claim = dict(text="接口二月开始实施，不是十月。", refs=[1], quotes=[quote])
+        judge = Mock(return_value=json.dumps(dict(action="ANSWER", claims=[claim])))
+        rewrite = Mock(return_value='{"text":"接口二月开始实施。"}')
+        out = resolve(task, result, None, decide=lambda r: evaluate(r, judge, rewrite=rewrite))
+        judge.assert_called_once()
+        rewrite.assert_called_once()
+        self.assertEqual(json.loads(rewrite.call_args.args[0]),
+                         {"question": result.query.original_query, "quote": quote})
+        self.assertEqual(out.actions, ["ANSWER"])
+        self.assertEqual(out.answer, "接口二月开始实施。")
+        self.assertEqual(out.citations[0].claim_index, 0)
+        self.assertEqual(out.citations[0].quote, quote)
+        self.assertEqual(out.citations[0].evidence, result.candidates[0].evidence[0])
+
+    def test_default_retry_uses_configured_model_once_and_a_distinct_prompt(self):
+        quote = "接口采用缓存方案。"
+        _, result = sample(quote)
+        draft = dict(text="接口采用异步队列。", refs=[1], quotes=[quote])
+        with patch("app.rag.evidence_evaluator.get_llm") as factory:
+            invoke = factory.return_value.invoke
+            invoke.side_effect = [
+                Mock(content=json.dumps(dict(action="ANSWER", claims=[draft]))),
+                Mock(content='{"text":"接口采用缓存方案。"}'),
+            ]
+            decision = evaluate(result)
+        self.assertEqual(decision.reason, "grounded_answer")
+        self.assertEqual(decision.statements, (quote,))
+        first, second = invoke.call_args_list
+        self.assertNotEqual(first.args[0][0].content, second.args[0][0].content)
+        self.assertNotIn("异步队列", second.args[0][1].content)
+
+    def test_retry_cannot_replace_sources_or_override_guard(self):
+        for quote, rejected in [
+            ("接口预算30万元。", '{"text":"接口预算300万元。"}'),
+            ("接口未采用缓存。", '{"text":"接口采用缓存。"}'),
+            ("接口的负责人是陈梅。", '{"text":"接口的负责人是宋明。"}'),
+            ("接口采用缓存。", '{"text":"接口采用缓存。","refs":[2]}'),
+            ("接口采用缓存。", 'bad json'),
+            ("接口采用缓存。", TimeoutError()),
+        ]:
+            with self.subTest(rejected=rejected):
+                _, result = sample(quote)
+                result.query.original_query = "接口的情况？"
+                reply = json.dumps(dict(action="ANSWER", refs=[1], quotes=[quote]))
+                rewrite = Mock(side_effect=[rejected])
+                d = evaluate(result, lambda _: reply, rewrite=rewrite)
+                rewrite.assert_called_once()
+                self.assertEqual(d.reason, "quote_fallback")
+                self.assertEqual(d.statements, ())
+                self.assertEqual(d.citations[0].quote, quote)
+                self.assertIsNone(d.citations[0].claim_index)
+
+    def test_retry_skips_valid_answers_requested_quotes_and_unsafe_inputs(self):
+        quote = "接口最终采用缓存。"
+        _, result = sample(quote)
+        rewrite = Mock()
+        for question, verdict, reason in [
+            ("接口怎么处理？", dict(action="ANSWER", claims=[dict(
+                text="那个接口最终采用缓存。", refs=[1], quotes=[quote])]), "grounded_answer"),
+            ("接口处理的原话？", dict(action="ANSWER", refs=[1], quotes=[quote]), "requested_quote"),
+            ("接口怎么处理？给我原文", dict(action="ANSWER", refs=[1], quotes=[quote]), "requested_quote"),
+            ("接口怎么处理？", dict(action="ANSWER", refs=[1], quotes=["采用队列"]), "invalid_citation"),
+            ("接口怎么处理？", dict(action="INSUFFICIENT"), "no_fact"),
+            ("接口怎么处理？", dict(action="ANSWER", claims=[
+                dict(text="", refs=[1], quotes=[quote]), dict(text="", refs=[1], quotes=["采用缓存"])
+            ]), "quote_fallback"),
+        ]:
+            result.query.original_query = question
+            d = evaluate(result, lambda _: json.dumps(verdict), rewrite=rewrite)
+            self.assertEqual(d.reason, reason)
+        rewrite.assert_not_called()
+
     def test_unsupported_statement_falls_back_without_leaking_generated_text(self):
         for evidence, claim in [
             ("接口预算是30万元。", "接口预算是300万元。"),

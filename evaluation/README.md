@@ -301,6 +301,8 @@ python -m evaluation.recovery_metrics --run rerun1
 
 保留原有 v1 目录，重新评分写入各运行目录下的 `metrics-v2.json`。仅比较启用全部回忆策略的 E+ 时，用以下命令省去其他五组。首次运行需准备好上文约定的本机语料、索引和开发路由。新实验请另取运行名。
 
+自短答校验修复起，单处引文支持的短答如果未通过首次检查，评估会和线上一样最多重写一次。重写计入推理耗时，提示词也写入运行指纹。重写成功计为 `grounded_answer`，最终展示摘录才计为 `quote_fallback`。旧版 grounded7b 数据保留当时单次证据判断的结果。
+
 ```bash
 conda activate localrag
 export HF_HUB_OFFLINE=1 NO_PROXY=127.0.0.1,localhost LLM_PROVIDER=local EVIDENCE_OUTPUT_TOKENS=768

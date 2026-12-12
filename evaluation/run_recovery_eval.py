@@ -10,10 +10,10 @@ from time import perf_counter
 
 from app.core.config import settings
 from app.rag.candidate_aggregator import aggregate_candidates
-from app.rag.evidence_evaluator import Decision, evaluate, model_judge
+from app.rag.evidence_evaluator import Decision, evaluate, model_judge, model_rewrite
 from app.rag.feedback import interpret, refine
 from app.rag.ingestion.checksum_store import ChecksumStore
-from app.rag.prompt import EVIDENCE_PROMPT
+from app.rag.prompt import EVIDENCE_PROMPT, SHORT_ANSWER_PROMPT
 from app.rag.query_processor import process_query, _parse_recovery, QUERY_PROCESSING_SYSTEM_PROMPT
 from app.rag.recovery_pipeline import resolve
 from app.rag.retriever import retrieve_relevant_documents
@@ -118,7 +118,11 @@ def experiment(case, frozen=None, arms=ARMS):
             return aggregate_candidates(hits, state.query)
 
         def decide(groups):
-            decision = evaluate(groups, lambda data: timed(('judge', data), lambda: model_judge(data)))
+            decision = evaluate(
+                groups,
+                lambda data: timed(('judge', data), lambda: model_judge(data)),
+                rewrite=lambda data: timed(('rewrite', data), lambda: model_rewrite(data)),
+            )
             reasons.append(decision.reason)
             if arm in ('A', 'B', 'C') and decision.action == 'CLARIFY':
                 return Decision('INSUFFICIENT', reason='disabled')
@@ -195,7 +199,7 @@ def main():
                              ('evidence_evaluator', 'answer_guard', 'recovery_pipeline')])
     meta = dict(arms=list(arms), implementation=implementation, config=config, code=subprocess.check_output(['git','rev-parse','HEAD'], text=True).strip(),
                 runner=sha256(Path(__file__).read_bytes()).hexdigest(), dataset=data_hash,
-                prompts=digest([EVIDENCE_PROMPT, QUERY_PROCESSING_SYSTEM_PROMPT]), routes=digest(routes))
+                prompts=digest([EVIDENCE_PROMPT, SHORT_ANSWER_PROMPT, QUERY_PROCESSING_SYSTEM_PROMPT]), routes=digest(routes))
     out = root / args.run
     out.mkdir(exist_ok=True)
     manifest = out / 'config.json'

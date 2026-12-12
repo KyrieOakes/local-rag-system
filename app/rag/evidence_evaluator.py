@@ -12,8 +12,8 @@ from app.core.config import settings
 from app.llm.local_llm import get_llm
 from app.rag.answer_guard import DECIDED, NEGATED, PROVISIONAL, supported_text
 from app.rag.context_manager import count_tokens
-from app.rag.prompt import EVIDENCE_PROMPT
-from app.schemas.clarification import CandidateEvidence, RecoveryResult
+from app.rag.prompt import EVIDENCE_PROMPT, SHORT_ANSWER_PROMPT
+from app.schemas.clarification import CandidateEvidence, RecoveryQuery, RecoveryResult
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +22,11 @@ class Excerpts(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     refs: list[int] = Field(default_factory=list, max_length=3)
     quotes: list[str] = Field(default_factory=list, max_length=3)
+
+
+class ShortAnswer(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    text: str
 
 
 class Claim(Excerpts):
@@ -49,14 +54,18 @@ class Decision:
     statements: tuple[str, ...] = ()
 
 
-def model_judge(payload: str) -> str:
+def model_judge(payload: str, *, prompt: str = EVIDENCE_PROMPT) -> str:
     response = get_llm(max_tokens=settings.evidence_output_tokens).invoke([
-        SystemMessage(content=EVIDENCE_PROMPT), HumanMessage(content=payload),
+        SystemMessage(content=prompt), HumanMessage(content=payload),
     ])
     if not response.content:
         logger.warning("Empty evidence response finish=%s budget=%d",
                        response.response_metadata.get("finish_reason"), settings.evidence_output_tokens)
     return response.content
+
+
+def model_rewrite(payload: str) -> str:
+    return model_judge(payload, prompt=SHORT_ANSWER_PROMPT)
 
 
 def _verified_quote(text: str, quote: str) -> bool:
@@ -74,7 +83,28 @@ def _verified_quote(text: str, quote: str) -> bool:
     return not PROVISIONAL.search(before) or bool(PROVISIONAL.search(quote))
 
 
-def evaluate(result: RecoveryResult, judge=model_judge) -> Decision:
+def _retry_short_answer(decision: Decision, query: RecoveryQuery, rewrite) -> Decision:
+    # The second pass can supply only text. The verified excerpt and its
+    # provenance are immutable, and an unsupported first draft is never sent.
+    citation = decision.citations[0]
+    payload = json.dumps({"question": query.original_query, "quote": citation.quote}, ensure_ascii=False)
+    try:
+        text = ShortAnswer.model_validate_json(rewrite(payload)).text.strip()
+    except Exception as exc:
+        logger.warning("Short answer retry unavailable (%s)", type(exc).__name__)
+        return decision
+    topic = " ".join([query.original_query, *query.known_clues])
+    if not supported_text(text, [citation.quote], topic):
+        return decision
+    return Decision("ANSWER", (replace(citation, claim_index=0),), "grounded_answer", (text,))
+
+
+def evaluate(result: RecoveryResult, judge=None, *, rewrite=None) -> Decision:
+    # An injected judge must never silently use a real model for the retry.
+    if judge is None:
+        judge = model_judge
+        if rewrite is None:
+            rewrite = model_rewrite
     if not result.candidates:
         return Decision("RETRIEVE_MORE", reason="empty")
     query = result.query
@@ -105,7 +135,12 @@ def evaluate(result: RecoveryResult, judge=model_judge) -> Decision:
     except Exception as exc:
         logger.warning("Evidence decision unavailable (%s)", type(exc).__name__)
         return Decision("INSUFFICIENT", reason="invalid_response")
-    return _validate(verdict, index, query.original_query, query.known_clues)
+    decision = _validate(verdict, index, query.original_query, query.known_clues)
+    if decision.reason == "quote_fallback" and len(decision.citations) == 1 and rewrite is not None:
+        revised = _retry_short_answer(decision, query, rewrite)
+        logger.info("Short answer retry result=%s", revised.reason)
+        return revised
+    return decision
 
 
 def _validate(verdict: Verdict, index: dict, question: str, clues: list[str]) -> Decision:
@@ -141,7 +176,7 @@ def _validate(verdict: Verdict, index: dict, question: str, clues: list[str]) ->
             return Decision("INSUFFICIENT", reason="proposal_only")
     # An extractive answer is displayed as a list of quotes without statement links.
     excerpts = tuple(replace(r, claim_index=None) for r in refs)
-    if re.search("原话|逐字|原文怎么|原文是|照原文|直接引用", question):
+    if re.search("原话|逐字|原文怎么|原文是|照原文|直接引用|(?:看|给我|贴出|摘录|只要)原文", question):
         return Decision("ANSWER", excerpts, "requested_quote")
     topic = " ".join([question, *clues])
     texts = tuple(c.text.strip() for c in verdict.claims)
