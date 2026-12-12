@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 import unicodedata
@@ -65,10 +66,24 @@ def _is_within(path: Path, root: Path) -> bool:
         return False
 
 
-def build_pipeline_fingerprint(collection_name: str) -> str:
+def group_metadata(source: str, document_id: str) -> dict[str, str]:
+    """Use the first relative folder, with a reserved VCSum transcript layout."""
+    source = unicodedata.normalize("NFC", source)
+    meeting = re.fullmatch(r"vcsum-([0-9]+)/transcript[.]md", source)
+    if meeting:
+        mid = meeting[1]
+        return dict(group_type="meeting", group_id=f"vcsum:{mid}", group_name=f"会议 {mid}")
+    if "/" in source:
+        folder = source.split("/", 1)[0]
+        return dict(group_type="project", group_id=f"project:{folder}", group_name=folder)
+    return dict(group_type="document", group_id=f"doc:{document_id}", group_name=source)
+
+
+def build_pipeline_fingerprint(collection_name: str, source: str = "") -> str:
     """Hash every setting that can change vector or chunk semantics."""
     payload = {
         "collection_name": collection_name,
+        "grouping": {"version": 1, "source": source},
         "embedding": {
             "base_url": settings.embedding_base_url.rstrip("/"),
             "model": settings.embedding_model,
@@ -172,6 +187,7 @@ def _load_and_split_file(
         raise ValueError(f"Document loader returned no content: {file_path}")
 
     base_metadata = {
+        **group_metadata(source, document_id),
         "document_id": document_id,
         "version_id": version_id,
         "source": source,
@@ -193,6 +209,12 @@ def _load_and_split_file(
     for chunk_index, chunk in enumerate(chunks):
         chunk.metadata.update(base_metadata)
         chunk.metadata["chunk_index"] = chunk_index
+        if base_metadata["group_type"] == "meeting":
+            heading = chunk.metadata.get("h2", "")
+            match = re.fullmatch(r"发言 ([0-9]+) · 说话人 (.+)", heading)
+            if not match:
+                raise ValueError(f"Missing VCSum utterance in {source} chunk {chunk_index}")
+            chunk.metadata.update(utterance=int(match[1]), speaker=match[2])
     return chunks
 
 
@@ -202,12 +224,12 @@ def _load_and_split(
 ) -> list[Document]:
     """Compatibility helper that now guarantees per-file chunk indexes."""
     collection = settings.qdrant_collection
-    fingerprint = build_pipeline_fingerprint(collection)
     all_chunks: list[Document] = []
     for raw_path in file_paths:
         canonical = _canonical_path(raw_path)
         source = _source_for_path(raw_path, canonical, source_map)
         content_md5 = _compute_md5(canonical)
+        fingerprint = build_pipeline_fingerprint(collection, source)
         identity_key = _identity_key(canonical, source, "directory")
         document_id = make_document_id(collection, identity_key)
         version_id = _make_version_id(document_id, content_md5, fingerprint)
@@ -419,7 +441,7 @@ def _ingest_one(
     identity_key = _identity_key(canonical_path, source, origin)
     document_id = make_document_id(collection_name, identity_key)
     content_md5 = _compute_md5(canonical_path)
-    fingerprint = build_pipeline_fingerprint(collection_name)
+    fingerprint = build_pipeline_fingerprint(collection_name, source)
     version_id = _make_version_id(document_id, content_md5, fingerprint)
     previous = store.get_by_document_id(document_id, collection_name)
     _retry_pending_cleanups(
@@ -714,7 +736,7 @@ def ingest_directory(
                         file_path,
                         collection_name=collection,
                         batch_size=batch_size,
-                        source=file_path.name,
+                        source=file_path.relative_to(root).as_posix(),
                         origin="directory",
                         scan_root=str(root),
                         store=store,

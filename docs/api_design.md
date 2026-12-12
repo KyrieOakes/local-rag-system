@@ -1,6 +1,6 @@
 # API Design
 
-Base URL：`http://127.0.0.1:8000`
+本机使用 Splash 时，RAG API 地址为 `http://127.0.0.1:8001`。通用示例沿用 `http://127.0.0.1:8000`。
 
 除 SSE 外，响应均为 JSON。应用会在响应中返回 `X-Request-ID`；客户端也可传入不超过 128 字符的 `X-Request-ID`，该值同时用于会话 exchange 的 `turn_id` 幂等键。
 

@@ -46,6 +46,26 @@ def _get_conn() -> sqlite3.Connection:
     return conn
 
 
+def active_versions(collection: str, document_ids: set[str]) -> dict[str, str]:
+    """Check one result page against one snapshot; never consult another collection."""
+    if not document_ids:
+        return {}
+    ids = sorted(document_ids)
+    versions = {}
+    with _get_conn() as conn:
+        conn.execute("BEGIN")
+        for offset in range(0, len(ids), 500):
+            batch = ids[offset:offset + 500]
+            placeholders = ",".join("?" for _ in batch)
+            rows = conn.execute(
+                "SELECT document_id, version_id FROM document_registry "
+                f"WHERE collection_name = ? AND document_id IN ({placeholders})",
+                [collection, *batch],
+            )
+            versions.update((row[0], row[1]) for row in rows)
+    return versions
+
+
 def _legacy_identity(file_path: str) -> str:
     canonical = str(Path(file_path).expanduser().resolve(strict=False))
     return f"directory:{canonical}"

@@ -17,7 +17,7 @@ from app.schemas.conversation import ConversationDetail, ConversationSummary
 router = APIRouter(prefix="/conversations", tags=["Conversations"])
 logger = logging.getLogger(__name__)
 
-
+# 获取所有历史对话的“摘要列表”， 给左侧 Sidebar 用的
 @router.get("", response_model=list[ConversationSummary])
 def list_conversations():
     """List all conversations, newest first. Returns [] when empty."""
@@ -28,7 +28,7 @@ def list_conversations():
         logger.exception("Failed to list conversations")
         raise HTTPException(status_code=500, detail="Failed to list conversations.")
 
-
+# 根据 conversation_id，获取某一次完整对话，包括里面所有 messages。
 @router.get("/{conversation_id}", response_model=ConversationDetail)
 def get_conversation(conversation_id: str):
     """Get a conversation with all its messages."""

@@ -18,7 +18,7 @@
 | 前端呈现 | ReactMarkdown 回答、文档级 Source 标签；助手正文使用正常空白流，用户多行输入与代码块保留原格式 | 前端仍集中在大型 `App.jsx`，尚无完整浏览器 E2E |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 206 项 Python 测试、10 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
+| 质量保障 | 216 项 Python 测试、10 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
 
 ## 架构
 
@@ -153,6 +153,35 @@ UPLOAD_INGESTION_CONCURRENCY=2
 - Docker / Docker Compose
 - 一个提供 OpenAI-compatible API 的 LLM 服务和 embedding 服务，例如 LM Studio 或 Ollama；也可把 LLM 切换到云端
 
+### 本机使用 Splash 与 VCSum
+
+当前开发环境将生成与向量化分开。Splash 在 8000 提供 OpenAI 兼容接口，模型 ID 为 `local/UD-Q4_K_M`。LM Studio 在 1234 提供 `text-embedding-qwen3-embedding-4b`。在项目根目录的 .env 设置下列本机选项，保留原有 DeepSeek 云端配置。开发用的 frontend/.env 也要设置相同的 VITE_API_BASE_URL。
+
+```dotenv
+LLM_PROVIDER=local
+LLM_BASE_URL=http://127.0.0.1:8000/v1
+LLM_MODEL=local/UD-Q4_K_M
+EMBEDDING_BASE_URL=http://127.0.0.1:1234/v1
+EMBEDDING_MODEL=text-embedding-qwen3-embedding-4b
+QDRANT_URL=http://127.0.0.1:6333
+QDRANT_COLLECTION=memory_zh_v1
+RETRIEVAL_INDEX_SCHEMA=hybrid
+RETRIEVAL_MODE=hybrid
+RAG_API_PORT=8001
+VITE_API_BASE_URL=http://127.0.0.1:8001
+```
+
+先启动模型服务和 Docker Desktop，再执行以下命令。独立终端中进入 frontend，运行 npm run dev。RAG_API_PORT 控制 Compose 的宿主机映射，直接运行 Uvicorn 要显式指定端口。此处建议在宿主机启动后端，容器内的 127.0.0.1 无法直接访问宿主机服务。
+
+```bash
+conda activate localrag
+docker compose up -d qdrant
+uvicorn app.main:app --host 127.0.0.1 --port 8001
+# 另一个终端检查 curl http://127.0.0.1:8001/health/ready
+```
+
+按 [中文语料准备和复测说明](evaluation/README.md#vcsum) 初始化新集合。切回原混合库时还原 QDRANT_COLLECTION，保留其原始向量配置。以下 8000 端口的通用示例适用于没有运行 Splash 的环境。已有配置时不要用模板覆盖。
+
 ### 1. 配置
 
 ```bash
@@ -231,28 +260,15 @@ curl http://127.0.0.1:8000/health/ready
 
 ### 3. 摄取文档
 
-Web UI 支持上传，也可以批量扫描目录：
+Web UI 支持上传。复现实验时保持 memory_zh_v1 只含开发集原文，另选集合接收日常资料。批量更新前先确认完整语料已经发布。
 
 ```bash
 conda activate localrag
-python ingest.py --input_dir data/engineering --batch_size 64
+python -m scripts.verify_vcsum
+python ingest.py --input_dir data/processed/vcsum/v1/corpus --collection_name memory_zh_v1 --batch_size 32
 ```
 
-重复运行时，内容与管线指纹都未变化的文档会跳过；目录中被删除的文件会在安全根目录检查后同步清理。
-
-如果 embedding 维度改变，现有 Qdrant collection 无法混用新旧维度。可以改用新 collection，或先清理旧 collection：
-
-```bash
-python scripts/clear_qdrant.py
-python ingest.py --input_dir data/engineering --batch_size 64
-```
-
-只有在“手动清了 Qdrant，但内容和摄取配置完全没变”的情况下，才需要同时移除 `data/ingestion_state.db`，否则注册表会正确地认为该版本已经摄取：
-
-```bash
-python scripts/clear_qdrant.py
-rm -f data/ingestion_state.db
-```
+内容与管线指纹都未变化的文档会跳过。被删除的文件会在同一集合和扫描根目录内同步清理。向量维度改变或单个集合意外清空后，优先用新集合名完整重建，再切换查询配置。所有集合共用 data/ingestion_state.db，删除它会影响其他库的版本校验。
 
 ## API
 
@@ -463,7 +479,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-08-10，后端离线测试为 206 项，前端 Node 测试为 10 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、Source 标签归并、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
+截至 2026-12-12，后端离线测试为 216 项，前端 Node 测试为 10 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、Source 标签归并、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -510,7 +526,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   206 项离线 unittest
+tests/                   216 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI

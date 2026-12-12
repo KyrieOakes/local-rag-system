@@ -12,7 +12,8 @@ conda activate localrag
 
 ```bash
 # Backend
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Local Splash uses 8000, LM Studio embeddings use 1234.
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 
 # Qdrant only
 docker compose up -d
@@ -21,13 +22,14 @@ docker compose up -d
 docker compose --profile full up --build -d
 
 # Directory ingestion
-python ingest.py --input_dir data/engineering --batch_size 64
+python -m scripts.verify_vcsum
+python ingest.py --input_dir data/processed/vcsum/v1/corpus --batch_size 32 --collection_name memory_zh_v1
 python ingest.py --input_dir data/engineering --batch_size 32 --collection_name my_collection
 
 # Evaluation
 pip install -r requirements-eval.txt
 python evaluation/run_retrieval_eval.py \
-  --dataset evaluation/datasets/golden_retrieval.example.jsonl \
+  --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl --output-dir data/processed/vcsum/results \
   --top-k 5 \
   --experiment-name my-experiment
 jupyter notebook evaluation/retrieval_eval_pipeline.ipynb
@@ -48,7 +50,7 @@ docker compose config
 git diff --check
 ```
 
-Copy `.env.example` to `.env` before starting. Configuration is loaded by pydantic-settings; `.env` overrides `app/core/config.py`. Frontend variables are documented in `frontend/.env.example`.
+Copy `.env.example` only when `.env` does not exist. Configuration is loaded by pydantic-settings; `.env` overrides `app/core/config.py`. Frontend variables are documented in `frontend/.env.example`.
 
 Never commit real API keys, tokens, passwords, or other credentials. Cloud secrets must come only from the ignored `.env` file or process environment. Source defaults and example files must remain safe. If a secret was committed, revoke it and rewrite Git history; deleting it in a later commit is insufficient.
 
@@ -58,12 +60,7 @@ The ingestion pipeline fingerprint includes collection, embedding endpoint/model
 
 - Content or fingerprint change triggers versioned reingestion automatically.
 - A different embedding dimension cannot share an existing collection; use a new collection or clear the old one first.
-- If only Qdrant was manually cleared while content and fingerprint stayed identical, also remove `data/ingestion_state.db`, otherwise the authoritative registry correctly reports the version as current.
-
-```bash
-python scripts/clear_qdrant.py
-rm -f data/ingestion_state.db
-```
+- If one collection was manually cleared, rebuild into a fresh collection and switch settings after validation. The shared registry in `data/ingestion_state.db` is required for version checks across collections.
 
 ## Architecture
 
@@ -107,16 +104,23 @@ Standalone upload identity is the normalized original filename. Folder upload id
 
 ### Frontend
 
-- `frontend/src/App.jsx` — single-page chat/upload/document/conversation UI; recursive folder drop/picker with accepted/ignored previews; cancellable SSE rendering with a live factual pipeline timeline and nonfatal persistence warning state; document-level Source tags instead of visible score piles; accurate indexed/up-to-date upload states; client history tail; `@rag`; stable-ID deletion.
+- `frontend/src/App.jsx` — single-page chat/upload/document/conversation UI; recursive folder drop/picker with accepted/ignored previews; cancellable SSE rendering with a live factual pipeline timeline and nonfatal persistence warning state; document-level Source tags instead of visible score piles; accurate indexed/up-to-date upload states; client history tail; `@rag`; stable-ID deletion; accessible dialog, mobile-navigation and prompt-card semantics.
 - `frontend/src/folderUpload.js` — asynchronous File System Access/WebKit directory traversal, extension/system-file filtering and relative-path duplicate detection.
 - `frontend/src/streamPresentation.js` — stable phase updates including warnings, failed-stage marking, elapsed-time extraction and chunk-to-document Source tag grouping.
 - `frontend/src/api.js` — configurable `VITE_API_BASE_URL`, optional API key, sequential 20-file multipart upload batches with relative-path manifests, Axios JSON calls and abortable fetch/SSE reader.
-- `frontend/src/App.css` — Editorial Ink component styles and CJK/Markdown rendering; assistant Markdown uses normal whitespace flow while user text and code blocks preserve intentional formatting.
-- `frontend/src/index.css` — reset, texture and local system font stack; no runtime Google Fonts dependency.
+- `frontend/src/App.css` — platform-native dark material design with translucent structural layers, calm blue accents, responsive desktop/mobile composition, exact press/dialog/drawer motion, a one-shot spectral focus sweep around the composer, reduced-motion/transparency/contrast preferences and CJK/Markdown rendering; assistant Markdown uses normal whitespace flow while user text and code blocks preserve intentional formatting.
+- `frontend/src/index.css` — minimal reset, dark color-scheme foundation and local system font stack; no runtime font or texture dependency.
 - `frontend/.dockerignore` — excludes local Vite env files, dependencies and build output from the frontend image context.
 - `frontend/Dockerfile` / `frontend/nginx.conf` — multi-stage production build and SPA serving.
 
 The frontend remains a large single component. Do not claim it has already been componentized.
+
+### Chinese meeting development
+
+- For VCSum run `python scripts/prepare_vcsum.py` and `python -m scripts.verify_vcsum`. Only index `data/processed/vcsum/v1/corpus` into the isolated hybrid collection `memory_zh_v1`. See evaluation/README.md for local evaluation commands. Keep raw data, references and reports out of Git.
+- The version fingerprint includes the grouping schema and relative source. Directory scans preserve relative paths. The reserved `vcsum-<id>/transcript.md` layout uses a meeting group and zero-based utterance IDs, folder paths use project groups and loose files use document groups.
+- `retrieve_relevant_documents(group_id=...)` scopes all retrieval modes, including both fusion prefetch branches. Versioned points are checked against a batched SQLite snapshot with at most two refills. Legacy unversioned payloads remain compatible. The HTTP query contract is unchanged.
+- Splash works with the existing OpenAI-compatible chat adapter. RAG_API_PORT configures the Compose host mapping only. For Vite set VITE_API_BASE_URL in frontend/.env.
 
 ### Evaluation
 
@@ -136,7 +140,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 206 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 216 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

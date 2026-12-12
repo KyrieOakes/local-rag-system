@@ -195,3 +195,52 @@ BM25 使用 Qdrant 自带的 `qdrant/bm25` 文本推理和 sparse IDF modifier�
 ## 当前边界
 
 这个模块负责离线检索评估，不负责自动切换 chunking 策略，也不负责自动重建或切换 Qdrant collection。旧 dense collection 到 Hybrid collection 的迁移仍由运维配置和现有 ingestion 流程负责。
+
+## VCSum
+
+[上游数据与引用](https://github.com/hahahawu/VCSum) · [开发计划](../docs/memory-recovery-mvp.md)。将上游仓库的 ZIP 或解压内容放到 data/raw/vcsum/，保留 LICENSE。转换器支持直接包含 vcsum_data 子目录，也支持 VCSum-main/vcsum_data。不要把原始目录作为摄入根目录。以下命令从仓库根目录执行。
+
+```bash
+conda activate localrag
+export QDRANT_URL=http://127.0.0.1:6333 QDRANT_COLLECTION=memory_zh_v1
+export EMBEDDING_BASE_URL=http://127.0.0.1:1234/v1
+export EMBEDDING_MODEL=text-embedding-qwen3-embedding-4b
+export RETRIEVAL_INDEX_SCHEMA=hybrid RETRIEVAL_MODE=dense
+export CHUNK_SIZE=256 CHUNK_OVERLAP=50
+export BM25_TOKENIZER=multilingual BM25_LANGUAGE=none
+export NO_PROXY=127.0.0.1,localhost
+python scripts/prepare_vcsum.py --smoke
+python -m scripts.verify_vcsum --root data/processed/vcsum/smoke
+python scripts/prepare_vcsum.py
+python -m scripts.verify_vcsum
+```
+
+前两次校验无需模型。审核 v1/audit.json 的警告与样本数量。每场以原始发言顺序渲染一份转写，发言编号从 0 开始，manifest.jsonl 中的 start/end 为 Unicode 字符半开区间。分组 ID 取 vcsum:加上游会议 ID。参考标签由人工在原始发言中选取位置，按原文哈希锁定。近重复检查按长句集合重合度筛查，不能排除语义近似。转换发布前在临时目录构建，已存在的版本只能复核，改动后另选 --output 和独立集合。脚本从仓库根目录运行，输出目录需位于仓库内。
+
+确认完整发布目录可用、目标集合没有其他资料，且本机模型和 Qdrant 正常后再执行。仅使用原文，禁止扫描同级 references 或 results。CLI 对同一目录的缺失文件做删除对账。
+
+```bash
+python ingest.py --input_dir data/processed/vcsum/v1/corpus --collection_name memory_zh_v1 --batch_size 32
+python -m scripts.verify_vcsum --live
+for mode in dense bm25 hybrid; do
+  python evaluation/run_retrieval_eval.py \
+    --dataset data/processed/vcsum/v1/references/retrieval_dev.jsonl \
+    --retrieval-mode "$mode" --hybrid-fusion rrf --hybrid-prefetch-top-n 40 \
+    --top-k 5 --output-dir data/processed/vcsum/results \
+    --experiment-name "zh-v1-$mode-dev"
+done
+```
+
+实时检查会逐条比较索引块、所属会议、发言序号和已激活版本，另用两场会议检查三种检索的分组限定。只在专用集合上运行。逐题报告含原文预览，保持本地存放。评估命令未启用改写和精排，服务配置可以独立开启这两项。
+
+### 2026-12-12 中文开发基线
+
+开发集 22 场，2,857 块，Qwen3 Embedding 4B，2,560 维。每个问题标注一条最小证据，10 题涉及 9 场会议。每个正确片段最多计一次，因此 Precision@5 的上限为 0.2。指标是单轮证据检索表现，不能推算多轮成功率。
+
+| 方法 | Top 5 命中 | Recall@5 | Precision@5 | MRR | NDCG@5 |
+|---|---:|---:|---:|---:|---:|
+| Dense | 9/10 | 0.90 | 0.18 | 0.7533 | 0.7887 |
+| BM25 | 10/10 | 1.00 | 0.20 | 0.8250 | 0.8693 |
+| Hybrid RRF | 9/10 | 0.90 | 0.18 | 0.8333 | 0.8500 |
+
+zh06 的正确证据为会议 69 第 1 号块。Dense 前五均来自正确会议，Hybrid 首位也来自该会议，但都没覆盖这条证据。BM25 在第 4 位找回。阶段 2 应分别统计候选会议和证据片段的召回。10 题不足以确定线上最优检索器，保留测试集 26 场未进入该索引。

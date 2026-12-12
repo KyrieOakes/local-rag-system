@@ -1,8 +1,9 @@
-"""Bounded background execution for best-effort query trace writes.
+"""
+尽力查询跟踪写入的有限后台执行。
 
-Conversation persistence and memory compaction have their own durable path;
-this executor keeps non-critical JSONL work from creating an unbounded number
-of threads or queued callables.
+会话持久化和内存压缩都有各自的持久化路径；
+该执行器阻止非关键 JSONL 工作创建无限数量
+线程或排队的可调用对象。
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 class BoundedBackgroundExecutor:
-    """A fixed worker pool with bounded running + queued task capacity."""
+    """具有 有限运行+排队任务容量的固定 worker 池。"""
 
     def __init__(
         self,

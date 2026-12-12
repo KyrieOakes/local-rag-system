@@ -53,7 +53,7 @@ async def upload_document(file: UploadFile = File(...)):
         await _cleanup_failed_upload(file_path)
         raise HTTPException(status_code=500, detail="Document ingestion failed")
 
-
+# 批量上传
 @router.post("/upload-batch")
 async def upload_documents_batch(
     files: List[UploadFile] = File(...),
@@ -155,7 +155,7 @@ async def upload_documents_batch(
 
     return {"results": [result for result in results if result is not None]}
 
-
+# 列出 全部上传文件
 @router.get("")
 def get_documents():
     try:

@@ -1,14 +1,13 @@
 """
-Server-side conversation memory and prompt-budget management.
+服务器端的对话记忆和提示预算管理。
 
-This module is the single source of truth for context handling:
-- restores persisted memory from SQLite by conversation_id;
-- reconciles it with client-side messages that may not be persisted yet;
-- keeps a schema-versioned rolling summary plus complete recent turns;
-- enforces both turn-count and token ceilings for short-term memory;
-- uses a tokenizer-based budget for routing and answer-generation prompts;
-- budgets system instructions, question, history, documents, safety margin,
-  and reserved output tokens as one context window.
+这个模块是处理上下文的唯一真实来源：
+- 通过对话ID从SQLite恢复持久化的记忆
+- 将其与可能尚未持久化的客户端消息进行协调；
+- 保持一个基于架构版本的滚动摘要以及最近的完整对话轮次；
+- 对短期记忆强制执行轮次和token上限
+- 使用基于分词器的预算来路由和生成回答提示；
+- 将系统指令、问题、历史记录、文档、安全边际和预留的输出token作为一个上下文窗口进行预算分配。
 """
 
 from __future__ import annotations

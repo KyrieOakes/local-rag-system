@@ -186,10 +186,10 @@ function App() {
   const activeQueryControllerRef = useRef(null);
 
   const statusConfig = {
-    idle: { label: "Not Checked", color: "#5c5b64" },
-    checking: { label: "Checking…", color: "#fbbf24" },
-    online: { label: "Connected", color: "#4ade80" },
-    offline: { label: "Disconnected", color: "#f87171" },
+    idle: { label: "Not checked", color: "#8e8e93" },
+    checking: { label: "Checking…", color: "#ff9f0a" },
+    online: { label: "Connected", color: "#30d158" },
+    offline: { label: "Disconnected", color: "#ff453a" },
   };
 
   useEffect(() => {
@@ -831,8 +831,17 @@ function App() {
       <aside className={`sidebar ${showSidebar ? "open" : ""}`}>
         <div className="sidebar-header">
           <div className="sidebar-logo">
-            <span className="logo-icon">🧠</span>
-            <span className="logo-text">Local RAG</span>
+            <span className="logo-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <rect width="32" height="32" rx="9" fill="currentColor" />
+                <path d="M9.5 11.5h13M9.5 16h9M9.5 20.5h6" stroke="white" strokeWidth="2" strokeLinecap="round" />
+                <circle cx="22.2" cy="20.8" r="3.3" fill="white" fillOpacity=".92" />
+              </svg>
+            </span>
+            <span className="logo-copy">
+              <span className="logo-text">Local RAG</span>
+              <span className="logo-subtitle">Private knowledge</span>
+            </span>
           </div>
         </div>
 
@@ -848,7 +857,7 @@ function App() {
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
-          New Chat
+          <span>New conversation</span>
         </button>
 
         <div className="sidebar-section">
@@ -973,15 +982,34 @@ function App() {
             Browse & Delete
           </button>
         </div>
+
+        <div className="sidebar-footnote">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+            <rect x="5" y="10" width="14" height="10" rx="2" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+          </svg>
+          <span>Runs with your local services</span>
+        </div>
       </aside>
 
-      {showUploadPanel && (
-        <div className="upload-modal-overlay">
-          <div className="upload-modal" ref={uploadPanelRef}>
-            <div className="upload-modal-header">
-              <h2>Upload Document</h2>
+      {showSidebar && (
+        <button
+          className="sidebar-scrim"
+          onClick={() => setShowSidebar(false)}
+          aria-label="Close navigation"
+        />
+      )}
 
-              <button className="modal-close-btn" onClick={closeUploadPanel}>
+      {showUploadPanel && (
+        <div className="upload-modal-overlay" role="presentation">
+          <div className="upload-modal" ref={uploadPanelRef} role="dialog" aria-modal="true" aria-labelledby="upload-title">
+            <div className="upload-modal-header">
+              <div>
+                <span className="modal-eyebrow">KNOWLEDGE LIBRARY</span>
+                <h2 id="upload-title">Add documents</h2>
+              </div>
+
+              <button className="modal-close-btn" onClick={closeUploadPanel} aria-label="Close upload panel">
                 <svg
                   width="20"
                   height="20"
@@ -1182,14 +1210,18 @@ function App() {
       )}
 
       {showDocMgr && (
-        <div className="upload-modal-overlay">
-          <div className="upload-modal docmgr-modal" ref={docMgrPanelRef}>
+        <div className="upload-modal-overlay" role="presentation">
+          <div className="upload-modal docmgr-modal" ref={docMgrPanelRef} role="dialog" aria-modal="true" aria-labelledby="documents-title">
             <div className="upload-modal-header">
-              <h2>Document Manager</h2>
+              <div>
+                <span className="modal-eyebrow">KNOWLEDGE LIBRARY</span>
+                <h2 id="documents-title">Your documents</h2>
+              </div>
 
               <button
                 className="modal-close-btn"
                 onClick={() => setShowDocMgr(false)}
+                aria-label="Close document manager"
               >
                 <svg
                   width="20"
@@ -1328,6 +1360,8 @@ function App() {
           <button
             className="sidebar-toggle"
             onClick={() => setShowSidebar((prev) => !prev)}
+            aria-label={showSidebar ? "Close navigation" : "Open navigation"}
+            aria-expanded={showSidebar}
           >
             <svg
               width="20"
@@ -1344,17 +1378,23 @@ function App() {
           </button>
 
           <div className="topbar-title">
-            <span
-              className="title-dot"
-              style={{ background: statusConfig[healthStatus].color }}
-            ></span>
-            Local RAG Chat
+            <span className="topbar-title-copy">
+              <strong>{conversationId ? "Conversation" : "New conversation"}</strong>
+              <small>Grounded in your knowledge library</small>
+            </span>
+            <span className={`topbar-status ${healthStatus}`}>
+              <span
+                className="title-dot"
+                style={{ background: statusConfig[healthStatus].color }}
+              ></span>
+              {statusConfig[healthStatus].label}
+            </span>
           </div>
 
           <button
             className="new-chat-btn-icon"
             onClick={newChat}
-            title="New Chat"
+            aria-label="New conversation"
           >
             <svg
               width="18"
@@ -1374,27 +1414,25 @@ function App() {
           {messages.length === 0 && !loadingQuery && (
             <div className="welcome">
               <div className="welcome-icon">
-                <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="1.2" opacity="0.9">
-                  <circle cx="24" cy="24" r="20" stroke="rgba(167,139,250,0.25)" strokeWidth="2" />
-                  <path d="M16 28c0-6 3-12 8-12s8 6 8 12" strokeLinecap="round" />
-                  <path d="M18 24c0-3 2-7 6-7s6 4 6 7" strokeLinecap="round" />
-                  <circle cx="20" cy="21" r="1.2" fill="currentColor" stroke="none" />
-                  <circle cx="28" cy="21" r="1.2" fill="currentColor" stroke="none" />
-                  <path d="M20 26c1.5 1.2 3.5 2 5.5 1.5" strokeLinecap="round" />
-                  <line x1="16" y1="32" x2="32" y2="32" stroke="rgba(167,139,250,0.3)" strokeWidth="1" />
-                  <line x1="18" y1="35" x2="30" y2="35" stroke="rgba(167,139,250,0.2)" strokeWidth="0.8" />
+                <svg width="52" height="52" viewBox="0 0 52 52" fill="none" aria-hidden="true">
+                  <circle cx="26" cy="26" r="25" stroke="white" strokeOpacity=".12" />
+                  <path d="M16 18.5h20M16 25.5h14M16 32.5h9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="36" cy="33" r="6" fill="currentColor" />
+                  <path d="m33.8 33 1.5 1.5 3.2-3.4" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
 
-              <h1 className="welcome-title">Local RAG Assistant</h1>
+              <div className="welcome-eyebrow">YOUR PRIVATE KNOWLEDGE, READY</div>
+
+              <h1 className="welcome-title">Ask your documents.<br /><span>Get grounded answers.</span></h1>
 
               <p className="welcome-desc">
-                Upload documents to build your local knowledge base, then ask
-                questions and get answers grounded in your own content.
+                Search, connect, and understand what you already know—with sources you can inspect and a pipeline you can see.
               </p>
 
               <div className="welcome-hints">
-                <div
+                <button
+                  type="button"
                   className="hint-item"
                   onClick={() => setInput("What documents are available?")}
                 >
@@ -1404,10 +1442,12 @@ function App() {
                       <polyline points="13 2 13 9 20 9"></polyline>
                     </svg>
                   </span>
-                  Browse available documents
-                </div>
+                  <span className="hint-copy"><strong>Browse the library</strong><small>See what is ready to search</small></span>
+                  <span className="hint-arrow" aria-hidden="true">↗</span>
+                </button>
 
-                <div
+                <button
+                  type="button"
                   className="hint-item"
                   onClick={() =>
                     setInput("Summarize the key points from my documents.")
@@ -1423,10 +1463,12 @@ function App() {
                       <line x1="3" y1="18" x2="3.01" y2="18"></line>
                     </svg>
                   </span>
-                  Summarize the key points
-                </div>
+                  <span className="hint-copy"><strong>Summarize key points</strong><small>Turn long documents into signal</small></span>
+                  <span className="hint-arrow" aria-hidden="true">↗</span>
+                </button>
 
-                <div
+                <button
+                  type="button"
                   className="hint-item"
                   onClick={() =>
                     setInput("What are the main themes and topics covered?")
@@ -1439,8 +1481,9 @@ function App() {
                       <line x1="12" y1="8" x2="12.01" y2="8"></line>
                     </svg>
                   </span>
-                  Explore themes & topics
-                </div>
+                  <span className="hint-copy"><strong>Connect the themes</strong><small>Find ideas across your sources</small></span>
+                  <span className="hint-arrow" aria-hidden="true">↗</span>
+                </button>
               </div>
             </div>
           )}
@@ -1451,7 +1494,11 @@ function App() {
               className={`message ${msg.role}`}
             >
               <div className="message-avatar">
-                {msg.role === "user" ? "👤" : "🧠"}
+                {msg.role === "user" ? (
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.2" /><path d="M5.5 19c.7-4 3-6 6.5-6s5.8 2 6.5 6" /></svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6.5 7.5h11M6.5 12h8M6.5 16.5h5" /><circle cx="18" cy="17" r="2.5" fill="currentColor" stroke="none" /></svg>
+                )}
               </div>
 
               <div className="message-content">
@@ -1555,7 +1602,8 @@ function App() {
           </div>
 
           <div className="input-footer">
-            Press Enter to send, Shift + Enter for a new line.
+            <span>Your documents stay with your configured local services.</span>
+            <span><kbd>Enter</kbd> send &nbsp;·&nbsp; <kbd>Shift ↵</kbd> new line</span>
           </div>
         </footer>
       </main>

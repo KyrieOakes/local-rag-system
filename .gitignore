@@ -30,6 +30,8 @@ env/
 data/raw/*
 data/processed/*
 data/ingestion_state.db
+data/ingestion_state.db-shm
+data/ingestion_state.db-wal
 data/conversations.db*
 !data/raw/.gitkeep
 !data/processed/.gitkeep

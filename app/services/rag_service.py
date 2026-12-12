@@ -224,7 +224,7 @@ def query_rag(
     force_rag: bool = False,
     turn_id: str | None = None,
 ) -> QueryResponse:
-    """Run one interactive query while background memory work stays idle."""
+    """用户正在进行实时 RAG 查询的时候，让后台 Memory 工作暂时不要抢推理资源"""
     with inference_coordinator.interactive():
         return _query_rag_impl(
             question=question,
