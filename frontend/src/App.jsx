@@ -9,6 +9,7 @@ import Sidebar, { HistorySearch } from "./components/Sidebar";
 import { Library } from "./components/Library";
 import Upload from "./components/Upload";
 import { collectDroppedEntries } from "./folderUpload";
+import { uploadContext } from "./uploadChat";
 import Settings from "./components/Settings";
 import { Composer } from "./components/Composer";
 import Thread from "./components/Thread";
@@ -72,6 +73,7 @@ export default function App() {
   const [panel, setPanel] = useState("");
   const [fileHover, setFileHover] = useState(false);
   const [initialDrop, setInitialDrop] = useState(null);
+  const [freshBatch, setFreshBatch] = useState(null);
   const [model, setModel] = useState(null);
   const [status, setStatus] = useState("checking");
   const [documents, setDocuments] = useState({ items: [], pending: true });
@@ -193,6 +195,7 @@ export default function App() {
 
   function newChat() {
     if (chat.loading) return;
+    setFreshBatch(null);
     returnToChat();
     setInput("");
     chat.reset();
@@ -201,13 +204,27 @@ export default function App() {
 
   function navigate(id) {
     returnToChat();
+    setFreshBatch(null);
     if (!inChat && chat.conversationId === id) return;
     setInput("");
     chat.select(id);
   }
 
+  const remote = model?.provider === "cloud";
+  const upload = uploadContext(input, freshBatch, chat.messages.at(-1), remote);
+
+  function summarize(batchId, position) {
+    const question = position ? `请总结这批上传的第 ${position} 份文件。` : "我刚才上传了什么？帮我总结一下。";
+    if (chat.send(question, undefined, false, { batchId, allowRemote: remote })) {
+      setInitialDrop(null);
+      setFreshBatch(null);
+      returnToChat();
+    }
+  }
+
   function send(text = input, feedback) {
-    if (!chat.send(text, feedback, force)) return;
+    if (!chat.send(text, feedback, force, !feedback && text === input ? upload : undefined)) return;
+    setFreshBatch(null);
     if (!feedback) setInput("");
     if (!mobile) requestAnimationFrame(() => inputRef.current?.focus());
   }
@@ -233,7 +250,7 @@ export default function App() {
     model={label} status={status} onNew={newChat} onSelect={navigate} />;
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
     onSend={send} onStop={chat.stop} onUpload={() => open("upload")}
-    brief={requestedBrief} groups={catalogue.groups}
+    brief={requestedBrief} groups={catalogue.groups} uploadDisclosure={upload.allowRemote}
     waiting={!!chat.pending} force={force} setForce={setForce}/>;
   // Discard the drawer when the persistent desktop navigation takes over.
   if (!mobile && panel === "drawer") setPanel("");
@@ -297,7 +314,7 @@ export default function App() {
         ) : chat.loading ? <div className="loading" role="status">正在打开对话…</div> : (
           <>
             <Thread messages={chat.messages} pending={chat.pending} busy={chat.busy}
-              onSelect={send} key={chat.messages[0]?.id}/>
+              onSelect={send} onSummary={summarize} key={chat.messages[0]?.id}/>
             {composer}
           </>
         )}
@@ -309,6 +326,7 @@ export default function App() {
         <Icon name="upload" size={30}/>松开以添加文件或文件夹
       </div>}
       {panel === "upload" && <Upload documents={documents} initialDrop={initialDrop}
+        remote={remote} onRecorded={setFreshBatch} onSummary={chat.loading || chat.busy ? null : summarize}
         onClose={() => { setInitialDrop(null); close(); }} onUpdate={refreshDocuments} onWorkspace={() => open("workspace")}/>}
       {panel === "search" && <HistorySearch items={chat.conversations} onClose={close} onSelect={navigate}/>}
       {panel === "settings" && <Settings theme={theme} onTheme={setTheme} setStatus={setStatus} setModel={setModel} onClose={close}/>}

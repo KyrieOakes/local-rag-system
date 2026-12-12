@@ -47,6 +47,7 @@ from app.rag.query_logger import log_rag_query
 from app.rag.reranker import build_rerank_candidates, get_reranker
 from app.rag.retriever import retrieve_relevant_documents
 from app.schemas.rag import QueryResponse, SourceChunk
+from app.services import recent_uploads
 from app.services.workspace import lookup
 
 logger = logging.getLogger(__name__)
@@ -318,6 +319,14 @@ def _commit_recovery(outcome, cid, turn_id, question):
                          clarification=task.pending, action=outcome.actions[-1])
 
 
+def _upload_reply(reply, conversation_id, turn_id, question):
+    saved = _persist_completed_exchange(
+        conversation_id, question, reply.text, reply.sources, reply.routing, turn_id,
+    )
+    return QueryResponse(question=question, answer=reply.text, sources=reply.sources,
+                         conversation_id=conversation_id, routing=reply.routing, conversation_persisted=saved)
+
+
 def query_rag(
     question: str,
     top_k: int = 5,
@@ -326,6 +335,8 @@ def query_rag(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
 ) -> QueryResponse:
     """用户正在进行实时 RAG 查询的时候，让后台 Memory 工作暂时不要抢推理资源"""
     with inference_coordinator.interactive():
@@ -336,6 +347,8 @@ def query_rag(
             history=history,
             force_rag=force_rag,
             feedback=feedback,
+            upload_batch_id=upload_batch_id,
+            allow_remote_upload=allow_remote_upload,
             turn_id=turn_id,
         )
 
@@ -348,12 +361,21 @@ def _query_rag_impl(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
 ) -> QueryResponse:
     total_start = time.perf_counter()
     stage_timings: dict[str, float] = {}
     history = history or []
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
+
+    if not feedback:
+        request = recent_uploads.route(
+            question, conversation_id, batch_id=upload_batch_id, allow_remote=allow_remote_upload,
+        )
+        if request:
+            return _upload_reply(recent_uploads.answer(request), conversation_id, turn_id, question)
 
     context_start = time.perf_counter()
     memory = resolve_conversation_memory(conversation_id, history)
@@ -548,6 +570,8 @@ async def query_rag_stream(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
 ):
     """Stream one interactive query while background memory work stays idle."""
     with inference_coordinator.interactive():
@@ -558,6 +582,8 @@ async def query_rag_stream(
             history=history,
             force_rag=force_rag,
             feedback=feedback,
+            upload_batch_id=upload_batch_id,
+            allow_remote_upload=allow_remote_upload,
             turn_id=turn_id,
         ):
             yield event
@@ -571,6 +597,8 @@ async def _query_rag_stream_impl(
     force_rag: bool = False,
     turn_id: str | None = None,
     feedback: Feedback | None = None,
+    upload_batch_id: str | None = None,
+    allow_remote_upload: bool = False,
 ):
     """Async generator that yields SSE-formatted events for streaming RAG responses."""
     total_start = time.perf_counter()
@@ -578,6 +606,27 @@ async def _query_rag_stream_impl(
     history = history or []
     conversation_id = conversation_id or uuid.uuid4().hex[:12]
     turn_id = turn_id or uuid.uuid4().hex
+
+    if not feedback:
+        request = await asyncio.to_thread(
+            recent_uploads.route, question, conversation_id, batch_id=upload_batch_id,
+            allow_remote=allow_remote_upload,
+        )
+        if request:
+            phase = "uploads" if request.task == "list" else "reading"
+            yield _status_event(phase, "running", "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…")
+            reply = await asyncio.to_thread(recent_uploads.answer, request)
+            yield _sse_event("routing", {"routing": reply.routing, "conversation_id": conversation_id})
+            yield _status_event(phase, "completed", "已核对上传记录" if reply.routing == "uploads" else "已按文件版本核对",
+                                elapsed_seconds=time.perf_counter() - total_start)
+            for part in _iter_text_chunks(reply.text):
+                yield _sse_event("token", part)
+                await asyncio.sleep(0)
+            response = await asyncio.to_thread(_upload_reply, reply, conversation_id, turn_id, question)
+            yield _sse_event("sources", [s.model_dump() for s in response.sources])
+            yield _sse_event("done", dict(elapsed_ms=round(1000 * (time.perf_counter() - total_start)),
+                                          conversation_persisted=response.conversation_persisted))
+            return
 
     yield _status_event(
         "memory",

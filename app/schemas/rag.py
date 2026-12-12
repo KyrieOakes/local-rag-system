@@ -36,11 +36,19 @@ class QueryRequest(BaseModel):
         max_length=100,
         description="Recent conversation messages used only for reconciliation",
     )
+    upload_batch_id: str | None = Field(
+        default=None, pattern=r"^(?:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|legacy-[a-f0-9]{32})$",
+        description="Optional server receipt for a user-selected upload batch",
+    )
+    allow_remote_upload: bool = Field(default=False, strict=True, description="Allow sending upload excerpts for this turn")
     feedback: Feedback | None = None
     force_rag: bool = Field(False, description="Force RAG retrieval regardless of routing decision")
 
 
 class SourceChunk(BaseModel):
+    upload_batch_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    upload_unchanged: bool | None = Field(default=None, exclude_if=lambda value: value is None)
+    upload_position: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
     document_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     version_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     claim_index: int | None = Field(default=None, ge=0, exclude_if=lambda value: value is None)
@@ -62,7 +70,7 @@ class QueryResponse(BaseModel):
     answer: str
     sources: list[SourceChunk]
     conversation_id: str
-    routing: str  # "rag" | "direct" | "greeting"
+    routing: str  # rag, direct, greeting, uploads, upload_summary or upload_question
     conversation_persisted: bool = True
     clarification: Clarification | None = Field(default=None, exclude_if=lambda value: value is None)
     action: str | None = Field(default=None, exclude_if=lambda value: value is None)

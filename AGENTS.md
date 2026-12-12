@@ -113,7 +113,12 @@ Standalone upload identity is the normalized original filename. Folder upload id
 - `app/services/upload_receipts.py` stores 32 recent batches per collection in SQLite `upload_receipts`. A submitted position maps to an exact ID and version or failure. Do not backfill from filesystem timestamps, older batches or directory scans.
 - `POST /documents/delete-batch` accepts 1–100 distinct document IDs with expected versions. Validate within the in-process ingestion lock. Never fall back to matching by path for a bulk action. Keep directory originals.
 
+- `app/services/recent_uploads.py` routes explicit recent-upload questions and scoped follow-ups before the general RAG pipeline. Support JSON and SSE, use only server-side receipt references or the last saved reply, and skip this shortcut for clarification feedback. Keep the batch, position and immutable version in `SourceChunk`. An empty listing has no evidence.
+- `upload_batch_id` can select an existing receipt in the configured collection. Require per-turn `allow_remote_upload` before using cloud reading. Reuse `workspace/reading.py` and verify quotes, facts and active versions. A long-file summary must state that it uses excerpts. Preserve negation and numeric units when normalizing a paraphrase.
+
 ### Frontend
+
+- `frontend/src/uploadChat.js` and `components/UploadLinks.jsx` display the server file list once with direct original/summary actions. Show the remote excerpt notice before requesting reading. Never summarize on upload, page load or conversation restore.
 
 - `frontend/src/App.jsx` — responsive shell, theme and sidebar preferences, shortcuts, document count and current chat model. `presentation.js` formats labels, history and document names. Only the local Splash ID `local/UD-Q4_K_M` maps to `本地-Qwen4`. Cloud labels preserve the configured model ID.
 - `frontend/src/useChat.js` — conversation lifecycle, server recovery, abortable SSE, pending clarification and client message tail.
@@ -208,7 +213,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 377 Python unittest cases plus 59 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 400 Python unittest cases plus 64 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

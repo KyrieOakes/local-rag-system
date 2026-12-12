@@ -32,7 +32,7 @@ function Policy({ value, onChange, replace, label, bulk = false }) {
   );
 }
 
-export default function Upload({ documents, initialDrop, onClose, onUpdate, onWorkspace, onSummary, remote }) {
+export default function Upload({ documents, initialDrop, onClose, onUpdate, onWorkspace, onSummary, onRecorded, remote }) {
   const [files, setFiles] = useState([]);
   const [ignored, setIgnored] = useState([]);
   const [dragging, setDragging] = useState(false);
@@ -126,6 +126,7 @@ export default function Upload({ documents, initialDrop, onClose, onUpdate, onWo
         ...row, result: results[offset++] || { status: "error", error: "未确认上传结果" },
       });
       setReview({ rows: snapshot, batchId });
+      onRecorded(batchId);
       setFilter(false);
       setProgress(null);
       await onUpdate();

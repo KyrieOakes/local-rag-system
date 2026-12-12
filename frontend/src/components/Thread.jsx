@@ -3,6 +3,8 @@ import ReactMarkdown from "react-markdown";
 import { phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
 import { clarificationPrompt } from "../presentation";
 import { readingPages, statementGroups } from "../clarification";
+import { visibleUploadText } from "../uploadChat";
+import UploadLinks from "./UploadLinks";
 import ClarificationCard from "./ClarificationCard";
 import CopyButton from "./CopyButton";
 import SourceReader, { SourceInvite } from "./SourceReader";
@@ -22,7 +24,10 @@ function Progress({ message }) {
   if (!steps.length && !routing && !stopped && !streaming) return null;
   const warning = steps.find(s => s.state === "warning" || s.state === "error");
   const current = steps.at(-1);
-  const label = { rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复" };
+  const label = {
+    rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复", uploads: "已查阅上传记录",
+    upload_summary: "已阅读上传文档", upload_question: "已查阅指定文件",
+  };
   const checked = steps.some(step => step.metadata?.intent === "project_lookup");
   const summary = stopped ? "已停止" : warning ? progressText(warning)
     : message.clarification?.cue ? "已对照候选原文"
@@ -64,8 +69,9 @@ function ProjectActions({ sources, content }) {
   </div>;
 }
 
-function Answer({ message, active, latest, busy, onSelect }) {
+function Answer({ message, active, latest, busy, onSelect, onSummary }) {
   const { content, streaming, sources, clarification } = message;
+  const uploads = message.routing?.startsWith("upload");
   const [page, setPage] = useState(null);
   const statements = statementGroups(content, sources);
   const pages = readingPages(sources, statements);
@@ -91,20 +97,21 @@ function Answer({ message, active, latest, busy, onSelect }) {
           </section>
         );
       }) : content && <div className="prose">
-        {clarification || sources.some(s => s.evidence_id)
-          ? <p className="verbatim">{active ? clarificationPrompt(content, clarification.options) : content}</p> : <ReactMarkdown skipHtml components={{ img: () => null }}>{content}</ReactMarkdown>}
+        {uploads || clarification || sources.some(s => s.evidence_id)
+          ? <p className="verbatim">{active ? clarificationPrompt(content, clarification.options) : visibleUploadText(message)}</p> : <ReactMarkdown skipHtml components={{ img: () => null }}>{content}</ReactMarkdown>}
       </div>}
       {active && !streaming && <ClarificationCard task={clarification} onSelect={onSelect} disabled={busy}/>}
+      {!streaming && uploads && !pages.length && <UploadLinks message={message} busy={busy} onSummary={onSummary}/>}
       {!streaming && (latest || !multiple) && <SourceInvite pages={pages} latest={latest} onOpen={() => setPage(0)}/>}
       {page !== null && pages[page] && <SourceReader pages={pages} index={page}
         onChange={setPage} onClose={() => setPage(null)}/>}
-      {!active && !streaming && !message.failed && (latest
+      {!active && !streaming && !message.failed && (latest && !uploads
         ? <ProjectActions sources={sources} content={content}/> : <CopyButton text={content}/>)}
     </article>
   );
 }
 
-export default function Thread({ messages, pending, onSelect, busy }) {
+export default function Thread({ messages, pending, onSelect, busy, onSummary }) {
   const pane = useRef(null);
   const follow = useRef(true);
   const [away, setAway] = useState(false);
@@ -141,7 +148,7 @@ export default function Thread({ messages, pending, onSelect, busy }) {
         }}>
           {messages.map(msg => msg.role === "user"
             ? <div className="question" key={msg.id}>{msg.content}</div>
-            : <Answer key={msg.id} message={msg} active={msg === pending} latest={msg === messages.at(-1)} busy={busy} onSelect={onSelect}/>)}
+            : <Answer key={msg.id} message={msg} active={msg === pending} latest={msg === messages.at(-1)} busy={busy} onSelect={onSelect} onSummary={onSummary}/>)}
         </div>
       </div>
       {away && <IconButton className="jump" label="回到最新消息" name="bottom" onClick={() => {

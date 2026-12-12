@@ -1,4 +1,6 @@
 const PHASE_LABELS = {
+  uploads: "核对上传记录",
+  reading: "阅读上传文档",
   memory: "会话记忆",
   routing: "问题分析",
   retrieval: "检索",

@@ -255,6 +255,8 @@ X-Content-Type-Options: nosniff
 | `history[].role` | `user` 或 `assistant` |
 | `history[].content` | 最大 100000 字符 |
 | `force_rag` | 默认 `false` |
+| `upload_batch_id` | 可选。上传结果的批次 UUID 或系统恢复的 `legacy-` 编号，按当前集合校验 |
+| `allow_remote_upload` | 严格布尔值，默认 `false`。仅对本轮上传文档的原文解读生效 |
 
 `history` 不是服务端长期记忆的替代品，只用于并行请求、连接中断和旧版本遗留状态下的浏览器尾部对账。
 
@@ -289,7 +291,10 @@ X-Content-Type-Options: nosniff
 |---|---|
 | `greeting` | Layer 0 固定快速回复，无检索 |
 | `direct` | Layer 1 直接回答，无检索 |
-| `rag` | 检索并基于文档生成；`force_rag` 也会进入该路径 |
+| `rag` | 常规检索和回答，`force_rag` 对普通问题强制检索 |
+| `uploads` | 在本地核对上传记录、文件列表和需要补充的编号 |
+| `upload_summary` | 一次最多总结 4 个当前可用版本，长文标明取样 |
+| `upload_question` | 使用指定文件回答，多个同名候选先选编号 |
 
 `sources[].score` 是当前 dense、BM25、RRF/DBSF 或 Rerank 策略的最终排序分数，不保证跨策略同量纲。客户端只应在相同策略与配置内比较，不应使用一个固定阈值解释所有分数。
 
@@ -300,6 +305,28 @@ X-Content-Type-Options: nosniff
 | 413 | 当前问题无法装入配置的上下文窗口 |
 | 422 | 请求模型校验失败 |
 | 500 | 查询链路失败；响应不暴露内部异常 |
+
+### 上传问答
+
+两种问答接口都接受以下请求。未指定批次时，明确的最近上传问题按集合选择最新记录，简短追问只沿用上一条服务端已保存回复的上传引用。有效澄清反馈优先。客户端提供的 `history` 文本不能指定文件。上传问答的范围即使在强制检索模式下也保持不变。
+
+```json
+{"question":"我刚上传了什么文件？","conversation_id":"example"}
+```
+
+清单响应示意，仅列出关键字段。`content` 为空的条目只用于打开对应版本，不展示为引文。
+
+```json
+{"routing":"uploads","answer":"这次上传的是《甲/纪要.md》。","conversation_id":"example","sources":[{"source":"甲/纪要.md","content":"","document_id":"230a6c86-f818-5d0c-9323-0fb80c67145c","version_id":"v1","upload_batch_id":"fd5f8097-acde-4cfe-a7d3-e2963a591f6a","upload_position":1,"upload_unchanged":false}]}
+```
+
+用户明确选择使用云端解读时可发起下列追问。
+
+```json
+{"question":"帮我总结一下","conversation_id":"example","allow_remote_upload":true}
+```
+
+解读响应中的 `sources` 另含 `quote`、`content` 和 `evidence_id`。`upload_position` 从 1 开始，按整个上传操作的原顺序计数。一个文件可有多条依据，不生成检索分数。读取失败或版本变化时不改查全库。无云端授权时只展示明确标明的本机摘录。SSE 增加 `uploads` 或 `reading` 进度阶段，之后复用 `routing`、`token`、`sources` 和 `done` 事件。
 
 ### `POST /rag/query/stream`
 

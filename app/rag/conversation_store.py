@@ -267,16 +267,22 @@ class ConversationStore:
         with self._get_conn() as conn:
             return clarification_store.current(conn, conversation_id)[1]
 
-    def latest_sources(self, conversation_id: str) -> list[dict]:
-        """Use only the immediately preceding saved reply to ground a short follow-up."""
+    def latest_reply(self, conversation_id: str) -> tuple[str | None, list[dict]]:
+        """Read the route and sources from the same last completed exchange."""
         if not self._initialized:
-            return []
+            return None, []
         with self._get_conn() as conn:
             row = conn.execute(
-                "SELECT role, sources FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1",
+                "SELECT role, routing, sources FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1",
                 (conversation_id,),
             ).fetchone()
-        return json.loads(row["sources"]) if row and row["role"] == "assistant" and row["sources"] else []
+        if not row or row["role"] != "assistant":
+            return None, []
+        return row["routing"], json.loads(row["sources"]) if row["sources"] else []
+
+    def latest_sources(self, conversation_id: str) -> list[dict]:
+        """Use only the immediately preceding saved reply to ground a short follow-up."""
+        return self.latest_reply(conversation_id)[1]
 
     def get_conversation(self, conversation_id: str) -> dict | None:
         """Return a conversation with all its messages, or None if not found."""

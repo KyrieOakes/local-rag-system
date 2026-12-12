@@ -117,9 +117,16 @@ export async function deleteDocuments(docs, onProgress) {
   return results;
 }
 
-export async function queryRag({ question, conversationId, history, forceRag, feedback }) {
+function uploadOptions(upload) {
+  return {
+    upload_batch_id: upload?.batchId,
+    allow_remote_upload: Boolean(upload?.allowRemote),
+  };
+}
+
+export async function queryRag({ question, conversationId, history, forceRag, feedback, upload }) {
   const res = await api.post('/rag/query', {
-    question, feedback,
+    question, feedback, ...uploadOptions(upload),
     conversation_id: conversationId || null,
     history: history || [],
     force_rag: forceRag || false,
@@ -187,7 +194,7 @@ export async function deleteConversation(conversationId) {
  * @param {function} callbacks.onError - ({message, phase}) => void
  */
 export async function queryRagStream(
-  { question, conversationId, history, forceRag, feedback, signal },
+  { question, conversationId, history, forceRag, feedback, signal, upload },
   callbacks
 ) {
   const response = await fetch(`${API_BASE_URL}/rag/query/stream`, {
@@ -197,7 +204,7 @@ export async function queryRagStream(
       ...authHeaders,
     },
     body: JSON.stringify({
-      question, feedback,
+      question, feedback, ...uploadOptions(upload),
       conversation_id: conversationId || null,
       history: history || [],
       force_rag: forceRag || false,

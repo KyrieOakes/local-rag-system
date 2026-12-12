@@ -1,0 +1,28 @@
+.upload-links { margin-top: 12px; width: fit-content; max-width: 100%; font-size: 14px; }
+.upload-links.upload-multiple { width: min(475px, 100%); }
+.upload-file-list {
+  overflow-y: auto;
+  max-height: 34dvh;
+  padding: 4px 10px;
+  background: var(--soft);
+  border-radius: 16px;
+}
+.upload-file-list .upload-ref + .upload-ref { border-top: 1px solid var(--line); }
+.upload-links small, .composer .upload-disclosure {
+  display: block;
+  margin-top: 7px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.composer .upload-disclosure { margin: 4px 8px; user-select: none; }
+.upload-ref { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 0; }
+.upload-ref button { background: var(--soft); padding: 9px 12px; gap: 6px; color: var(--label); min-width: 0; }
+.upload-ref button span { text-align: left; overflow-wrap: anywhere; }
+.upload-ref .read-chosen { color: var(--blue); background: var(--tint); flex-shrink: 0; }
+.upload-file-list .upload-ref button:first-child { background: transparent; flex: 1; justify-content: flex-start; }
+.upload-links .upload-ref button:hover, .upload-file-list .upload-ref button:first-child:hover { background: var(--hover); }
+@media (max-width: 510px) {
+  .upload-ref button, .upload-file-list { padding: 7px 9px; }
+  .upload-ref button { gap: 5px; }
+}

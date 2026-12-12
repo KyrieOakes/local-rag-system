@@ -93,10 +93,18 @@ def passages(text, intent, question, selection="", occurrence=0):
     return [Passage(n, text[n:n+width]) for n in sorted(set(top))], "", "excerpts"
 
 
+def _comparison_text(text):
+    # Keep literal offsets and displayed quotes intact. Compare common Chinese
+    # negative forms and optional spacing between a number and its unit.
+    compact = re.sub(r"(?<=\d)[ \t\u3000]+(?=%|万元|亿元|万|亿|元|年|月|日|号|倍|天|人|点|时|分|秒)", "", text)
+    return re.sub(r"(?:还没(?:有)?|仍没(?:有)?|仍未|尚未|暂未)(?:决定|确定)", "尚未决定", compact)
+
+
 def supported_summary(answer: str, quote: str) -> bool:
     """Cheap fidelity checks, not proof of semantic entailment."""
     if not 2 <= len(answer) <= 200 or re.search(r"[\r\n<>]|https?://|\]\(", answer):
         return False
+    answer, quote = _comparison_text(answer), _comparison_text(quote)
     if set(_VALUE.findall(answer)) - set(_VALUE.findall(quote)):
         return False
     if bool(NEGATED.search(answer)) != bool(NEGATED.search(quote)):
@@ -146,7 +154,7 @@ def checked_items(raw, windows, selected):
 
 
 def assist(document_id, version_id, *, intent, question="", selection="", occurrence=0,
-           previous="", allow_remote=False):
+           previous="", allow_remote=False, include_context=False):
     if not on_device() and not allow_remote:
         raise DocumentReadError(403, "当前模型不在本机，需确认后才能发送原文片段。")
     question, selection = question.strip(), selection.strip()
@@ -174,5 +182,9 @@ def assist(document_id, version_id, *, intent, question="", selection="", occurr
         raise DocumentReadError(503, "暂时无法生成解读。可以继续阅读原文，或稍后重试。") from exc
     validate({document_id: version_id})
     items = checked_items(raw, windows, selected)
+    if include_context:
+        for item in items:
+            start = item["offset"]
+            item["context"] = text[max(0, start - 96):start + len(item["quote"]) + 96]
     return {"version_id": version_id, "scope": scope, "items": items,
             "status": "answered" if items else "insufficient"}

@@ -99,7 +99,7 @@ export default function useChat() {
     }
   }
 
-  function send(raw, feedback, force) {
+  function send(raw, feedback, force, upload) {
     const text = raw.trim();
     if (!text || busy || loading || active.current) return false;
     const prefix = !feedback && text.startsWith("@rag");
@@ -129,7 +129,7 @@ export default function useChat() {
     }
 
     queryRagStream({
-      question, conversationId, feedback, forceRag: prefix || force,
+      question, conversationId, feedback, forceRag: prefix || force, upload,
       signal: request.signal, history: recentHistory(messages),
     }, {
       onRouting({ routing, conversation_id }) {
