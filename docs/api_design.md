@@ -178,6 +178,16 @@ relative_paths=project/frontend/README.md
 
 ## 3. RAG
 
+### `GET /rag/model`
+
+读取服务当前配置的回答模型，沿用 `X-API-Key` 鉴权。请求无需参数，不调用推理服务。成功时只返回提供方和模型 ID。
+
+```json
+{"provider":"local","model":"local/UD-Q4_K_M"}
+```
+
+当 `LLM_PROVIDER=cloud` 时，`provider` 为 `cloud`，`model` 为 `CLOUD_LLM_MODEL`。本地别名只用于前端显示。依赖可用性由 `GET /health/ready` 单独检查。
+
 ### 请求模型
 
 ```json

@@ -75,7 +75,7 @@ The ingestion pipeline fingerprint includes collection, embedding endpoint/model
 - `app/main.py` — FastAPI app, configurable CORS, request IDs, optional `X-API-Key`, route registration and conversation-memory worker lifecycle.
 - `app/api/health.py` — `GET /health` liveness and `GET /health/ready` dependency readiness.
 - `app/api/documents.py` — streamed single/batch uploads, optional folder `relative_paths` manifest, duplicate-path rejection, bounded parallel batch ingestion, per-file failure isolation, list, delete-by-ID/source compatibility and safe error mapping.
-- `app/api/rag.py` — synchronous JSON query and SSE stream; `TOP_K` comes from settings and SSE status payloads expose factual phase state/timing/metadata.
+- `app/api/rag.py` — `GET /rag/model` returns the configured chat provider and model ID only, plus synchronous JSON query and SSE stream; `TOP_K` comes from settings and SSE status payloads expose factual phase state/timing/metadata.
 - `app/api/conversations.py` — list/detail/delete conversation APIs with generic 500 responses.
 - `app/services/rag_service.py` — full orchestration: server memory, interactive-inference priority, routing, configured dense/BM25/hybrid retrieval, optional rerank, context planning, sync/stream generation, factual running/completed/skipped/warning SSE events, synchronous completed-exchange persistence and best-effort trace scheduling.
 - `app/services/ingestion_service.py` — single/batch upload adapter for the unified ingestion pipeline; validates/preserves logical relative paths, applies configured batch/concurrency limits and returns stable identity/status without exposing the server storage path.
@@ -110,12 +110,14 @@ Standalone upload identity is the normalized original filename. Folder upload id
 
 ### Frontend
 
-- `frontend/src/App.jsx` — single-page chat/upload/document/conversation UI; recursive folder drop/picker with accepted/ignored previews; cancellable SSE rendering with a live factual pipeline timeline and nonfatal persistence warning state; document-level Source tags instead of visible score piles; accurate indexed/up-to-date upload states; client history tail; `@rag`; stable-ID deletion; accessible dialog, mobile-navigation and prompt-card semantics.
+- `frontend/src/App.jsx` — responsive shell, theme and sidebar preferences, shortcuts, document count and current chat model. `presentation.js` formats labels, history and document names. Only the local Splash ID `local/UD-Q4_K_M` maps to `本地-Qwen4`. Cloud labels preserve the configured model ID.
+- `frontend/src/useChat.js` — conversation lifecycle, server recovery, abortable SSE, pending clarification and client message tail.
+- `frontend/src/components/` — Composer (prompt suggestions, IME, smart/forced retrieval and `@rag`), Thread (Markdown, steps, warnings and evidence), Sidebar (groups and search), Library (folder preview, batch results and stable-ID deletion), Settings (appearance and dependency readiness), Dialog and Icon.
 - `frontend/src/folderUpload.js` — asynchronous File System Access/WebKit directory traversal, extension/system-file filtering and relative-path duplicate detection.
 - `frontend/src/streamPresentation.js` — stable phase updates including warnings, failed-stage marking, elapsed-time extraction and chunk-to-document Source tag grouping.
 - `frontend/src/api.js` — configurable `VITE_API_BASE_URL`, optional API key, sequential 20-file multipart upload batches with relative-path manifests, Axios JSON calls and abortable fetch/SSE reader.
-- `frontend/src/App.css` — platform-native dark material design with translucent structural layers, calm blue accents, responsive desktop/mobile composition, exact press/dialog/drawer motion, a one-shot spectral focus sweep around the composer, reduced-motion/transparency/contrast preferences and CJK/Markdown rendering; assistant Markdown uses normal whitespace flow while user text and code blocks preserve intentional formatting.
-- `frontend/src/index.css` — minimal reset, dark color-scheme foundation and local system font stack; no runtime font or texture dependency.
+- `frontend/src/App.css` — light/dark themes, responsive layout, dialogs and reduced-motion/transparency/contrast preferences. Raw evidence, user text and code preserve formatting.
+- `frontend/src/index.css` — CSS reset, system fonts and color scheme. `frontend/public/mark.svg` and `orb.svg` are local assets.
 - `frontend/.dockerignore` — excludes local Vite env files, dependencies and build output from the frontend image context.
 - `frontend/Dockerfile` / `frontend/nginx.conf` — multi-stage production build and SPA serving.
 
@@ -164,7 +166,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 261 Python unittest cases plus 14 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 262 Python unittest cases plus 19 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

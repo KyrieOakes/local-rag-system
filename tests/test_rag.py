@@ -54,6 +54,16 @@ class RagApiTest(unittest.TestCase):
     def setUpClass(cls):
         cls.client = TestClient(app)
 
+    def test_current_chat_model(self):
+        with patch.multiple(rag_api.settings, llm_model="local/q", cloud_llm_model="remote"):
+            for provider, model in [("local", "local/q"), ("cloud", "remote")]:
+                with patch.object(rag_api.settings, "llm_provider", provider):
+                    result = self.client.get("/rag/model")
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(result.json(), {"provider": provider, "model": model})
+        with patch.object(rag_api.settings, "app_api_key", "example"):
+            self.assertEqual(self.client.get("/rag/model").status_code, 401)
+
     @patch("app.api.rag.query_rag")
     def test_query_returns_structured_response(self, query_rag_mock):
         query_rag_mock.return_value = _rag_response()

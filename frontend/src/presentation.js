@@ -1,0 +1,44 @@
+export function filterByText(items, text, getLabel) {
+  const key = text.normalize("NFKC").toLowerCase().trim();
+  return key ? items.filter(item => getLabel(item).normalize("NFKC").toLowerCase().includes(key)) : items;
+}
+
+export function documentTitle(path, { compact = false } = {}) {
+  const id = /^vcsum-(\d+)\/transcript\.md$/.exec(path)?.[1];
+  if (!id) return path;
+  return compact ? `会议 ${id}` : `会议 ${id} · 发言记录`;
+}
+
+export function historyGroups(conversations, now = new Date()) {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const recent = new Date(today);
+  recent.setDate(recent.getDate() - 6);
+  const groups = { 今天: [], 近七天: [], 更早: [] };
+  for (const item of conversations) {
+    const date = item.updated_at * 1000;
+    groups[date >= today ? "今天" : date >= recent ? "近七天" : "更早"].push(item);
+  }
+  return Object.entries(groups).filter(([, group]) => group.length > 0);
+}
+
+// The API includes the options in plain text for clients without interactive cards.
+export function clarificationPrompt(content, options) {
+  const suffix = options.map(option => `「${option.label}」`).join("、");
+  return suffix && content.endsWith(suffix) ? content.slice(0, -suffix.length).trimEnd() : content;
+}
+
+export function recentHistory(messages) {
+  const failed = new Set(messages.filter(m => m.failed).map(m => m.id));
+  return messages
+    .filter(m => !m.failed && !failed.has(m.replyId) && !m.streaming)
+    .slice(-20)
+    .map(({ role, content }) => ({ role, content }));
+}
+
+// Splash exposes the configured quantization ID. Only alias this exact local mapping.
+export function modelLabel(config) {
+  if (!config?.model) return "";
+  if (config.provider === "cloud") return "云端-" + config.model;
+  if (config.provider !== "local") return "";
+  return "本地-" + (config.model === "local/UD-Q4_K_M" ? "Qwen4" : config.model);
+}

@@ -1,16 +1,12 @@
 # Local RAG Frontend
 
-React 19 + Vite 的单页聊天界面，提供：
+React 19 + Vite 提供中文知识库问答，支持以下操作。
 
-- SSE token 流式渲染与搜索/精排/生成状态；
-- 生成期间可用输入区停止按钮取消 SSE；
-- `rag` / `direct` / `greeting` 路由标记；
-- 对话列表、切换和删除；
-- PDF、TXT、MD、Markdown、DOCX 多文件上传；
-- 正确区分新索引、已经是最新版本和失败状态；
-- 按类型展示文档，并优先使用稳定 `document_id` 删除；
-- 来源只展示原始数值 `Score`，不把不同量纲的 vector、Cross-Encoder 和 Hybrid 分数误标成统一的高/中/低置信度；
-- assistant Markdown 渲染和 CJK 换行优化。
+- 输入线索，从候选中选择或补充信息，展开引用核对高亮原文。
+- 智能或始终检索、停止生成、复制回答、查看处理过程和耗时。
+- 通过 ⌘K 搜索对话标题，⌘⇧O 新建对话。非 Mac 设备用 Ctrl 代替 ⌘。
+- 拖放、选择文件或文件夹，核对接收和忽略列表，按文档 ID 删除前二次确认。
+- 点击模型名查看服务状态并选择外观。桌面侧栏可收起，窄屏使用抽屉导航。
 
 ## 启动
 
@@ -20,12 +16,10 @@ cp .env.example .env
 npm run dev
 ```
 
-默认地址：`http://127.0.0.1:5173`。
-
-配置：
+默认地址为 `http://127.0.0.1:5173`。使用本机 Splash 时，8000 端口由模型占用，前端需连接 8001 上的 FastAPI。项目根目录的 `启动RAG.command` 会配置本地演示端口。
 
 ```dotenv
-VITE_API_BASE_URL=http://127.0.0.1:8000
+VITE_API_BASE_URL=http://127.0.0.1:8001
 VITE_API_KEY=
 ```
 
@@ -34,6 +28,7 @@ VITE_API_KEY=
 ## 验证
 
 ```bash
+npm test
 npm run lint
 npm run build
 ```
@@ -43,7 +38,7 @@ npm run build
 `src/api.js` 使用 `fetch` 和 `ReadableStream` 解析：
 
 ```text
-routing → status* → token* → sources → done
+routing → (status | recovery | clarification | token)* → sources → done
 ```
 
 错误：
@@ -59,13 +54,16 @@ routing → status* → token* → sources → done
 ## 代码结构
 
 ```text
-src/App.jsx   当前全部页面状态和 UI
-src/api.js    Axios JSON API + fetch SSE 客户端
-src/App.css   Editorial Ink 组件样式
-src/index.css reset、纹理和本地系统字体栈
+src/App.jsx           布局、面板、快捷键和外观
+src/useChat.js        会话切换、流式消息和待澄清会话恢复
+src/components/       导航、输入、回答、证据、文档和设置
+src/presentation.js   模型名、日期分组和对话展示
+src/api.js            Axios JSON API 和可取消的 fetch SSE 客户端
+src/App.css           主题、响应式布局和组件样式
+src/index.css         基础样式和系统字体
 ```
 
-当前 `App.jsx` 仍是大型单组件。功能继续增长时，应拆分为 chat、upload、documents、conversations 组件及对应 hooks；这是已知重构方向，不是当前已经完成的能力。
+页面打开和切回窗口时读取 `GET /rag/model`。本地 `local/UD-Q4_K_M` 在本项目中显示为「本地-Qwen4」。云端名称来自后端配置。切换检索方式不会改变模型。
 
 ## 容器
 

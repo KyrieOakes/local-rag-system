@@ -2,7 +2,7 @@
  * 后端 API 通信层。
  *
  * 封装所有与 FastAPI 后端的 HTTP 请求：
- * - healthCheck() — GET /health，检查后端在线状态
+ * - currentModel() — GET /rag/model，获取回答模型
  * - uploadDocument(file) — POST /documents/upload，上传单个文件
  * - uploadDocuments(entries) — 分批调用 POST /documents/upload-batch，上传文件及相对路径
  * - queryRag({question, conversationId, history, forceRag}) — POST /rag/query，发送 RAG 查询
@@ -24,8 +24,8 @@ const api = axios.create({
   headers: authHeaders,
 });
 
-export async function healthCheck() {
-  const res = await api.get('/health');
+export async function currentModel() {
+  const res = await api.get('/rag/model', { timeout: 6000 });
   return res.data;
 }
 
@@ -225,4 +225,13 @@ export async function queryRagStream(
   } finally {
     reader.releaseLock();
   }
+}
+
+// A 503 contains a useful per-service breakdown.
+export async function checkReadiness() {
+  const response = await api.get('/health/ready', {
+    timeout: 10000,
+    validateStatus: status => status === 200 || status === 503,
+  });
+  return response.data;
 }

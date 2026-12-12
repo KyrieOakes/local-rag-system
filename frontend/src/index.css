@@ -1,45 +1,43 @@
-/* Global platform foundation. Component-level tokens live in App.css. */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html,
-body,
-#root {
-  width: 100%;
-  height: 100%;
-  min-height: 100%;
-  overflow: hidden;
-}
-
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; width: 100%; overflow: hidden; }
 html {
-  color-scheme: dark;
-  font: 100%/1.5 system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text",
-    "Segoe UI", sans-serif;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Helvetica Neue", "Microsoft YaHei", sans-serif;
   font-optical-sizing: auto;
   text-rendering: optimizeLegibility;
+  color-scheme: light;
 }
-
-body {
-  background: #090a0d;
-  color: #f5f5f7;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-button,
-textarea,
-input {
-  font: inherit;
-}
-
-button {
+html[data-theme="dark"] { color-scheme: dark; }
+body { margin: 0; color: var(--ink); background: var(--canvas); -webkit-font-smoothing: antialiased; }
+button, textarea, input { color: inherit; font: inherit; }
+button, summary {
+  cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
 }
-
-::selection {
-  color: #fff;
-  background: rgba(10, 132, 255, 0.42);
+button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  padding: 0;
+  transition: color .16s, background .16s, transform .18s, box-shadow .18s;
 }
+button:disabled { cursor: default; }
+button:enabled:active { transform: scale(.97); }
+button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+h1, h2, h3, p, blockquote, ol { margin: 0; }
+svg, img { display: block; flex-shrink: 0; }
+input, textarea { outline: none; background: transparent; border: none; padding: 0; }
+input::placeholder, textarea::placeholder { opacity: 1; color: var(--placeholder); }
+::selection { background: var(--selection); }
+* { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }

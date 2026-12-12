@@ -15,10 +15,10 @@
 | 检索与精排 | 兼容旧 dense collection；可选 BM25、dense+BM25 RRF/DBSF 融合与 Cross-Encoder | Hybrid 默认关闭，需新 collection 重建并用评估证明收益 |
 | 对话上下文 | SQLite 原文、完整 turn 双上限 Sliding Window、待压缩缓冲、结构化滚动摘要、客户端尾部对账、统一 token 预算 | 离线 tokenizer 是保守估算；尚无跨会话用户画像 |
 | 流式输出 | SSE 真实阶段 start/complete/warning、耗时、候选数、上下文 token、token/sources/error/done；前端实时流水线 | SSE 开始后不能再修改 HTTP 状态码 |
-| 前端呈现 | ReactMarkdown 回答、文档级 Source 标签；助手正文使用正常空白流，用户多行输入与代码块保留原格式 | 前端仍集中在大型 `App.jsx`，尚无完整浏览器 E2E |
+| 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、文件夹上传、浅色和深色外观 | 会话搜索只匹配标题，浏览器端到端测试尚未纳入 CI |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 261 项 Python 测试、14 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
+| 质量保障 | 262 项 Python 测试、19 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
 
 ## 架构
 
@@ -63,6 +63,14 @@ flowchart LR
 例如“我记得之前聊过流浪地球，选的什么档期来着？”路由识别为 memory_recovery 时，在同一次模型调用中提取问题目标、确定和不确定的线索以及排除项。所有短语都要回到当前用户输入中核验。无法解析时沿用原问题检索。
 
 后端保留至少 20 个召回名额，精排后按会议、项目或独立文档聚合。每组至少有一条支持线索的证据，最多保留三条不同发言或片段，按排名加权并返回前三组。候选原文通过可选的 recovery 对象或 SSE 事件提供，sources 仍按生成上下文单独返回。开启主动澄清后，模型对能回答的问题摘录原文，遇到不同项目都符合线索时列出有依据的差异。用户可点选、按序号选择、补充线索或结束。每次任务最多追问两次、自动补检一次。选择后在指定组中重新检索，展开回答可查看高亮原句。常规启动默认关闭主动澄清，设置 `ADAPTIVE_CLARIFICATION_ENABLED=true` 后重启可开启。设置 `MEMORY_RECOVERY_ENABLED=false` 可关闭整个回忆分支。
+
+### 界面操作
+
+- 输入记得的线索，或点示例填入问题。Enter 发送，Shift + Enter 换行。默认智能检索，可改为始终检索，也可在单个问题前加 `@rag`。
+- 选择候选前可展开依据核对原句。继续补充线索或点选候选后，系统按当前会话缩小检索范围。
+- ⌘K 搜索对话标题，⌘⇧O 新建对话。Windows 和 Linux 用 Ctrl 代替 ⌘。
+- 侧栏底部显示回答模型。收起侧栏或使用手机时，模型名移到顶部。点击模型名可检查服务并选择外观。
+- 后端 `GET /rag/model` 返回当前配置。双击启动继续使用本地模型，当前 Splash 映射显示为「本地-Qwen4」。普通后端设为 `LLM_PROVIDER=cloud` 并重启后，界面显示「云端-」加 `CLOUD_LLM_MODEL` 原名。
 
 ### macOS 双击启动
 
@@ -358,7 +366,7 @@ python ingest.py --input_dir data/processed/vcsum/v1/corpus --collection_name me
 
 `routing` 为 `greeting`、`direct` 或 `rag`。
 
-`sources[].score` 是当前策略的排序分数：dense、BM25、RRF/DBSF 和 Cross-Encoder 的量纲不一定一致，只适合在同一策略/配置内比较顺序。分数保留在 API、日志和评估中；回答界面不直接堆叠分数，而是把同一文档的多个 chunk 合并成 Source 小标签，显示路径、页码和命中块数量。
+`sources[].score` 是当前策略的排序分数。不同策略的分数量纲可能不同。回答按来源合并同一文档的引用，展开可看原文。模糊回忆的回答可核对高亮原句。
 
 ### SSE 事件
 
@@ -376,7 +384,7 @@ status(memory running/completed)
 → status(finalizing completed|warning) → done
 ```
 
-这些 status 不是前端定时动画：completed 事件携带后端实测 `elapsed_ms`，并按阶段附带改写后的 query、检索模式/候选数、Rerank 输入输出、上下文 chunk/token 数等真实信息。流式期间前端展开显示时间线，完成后折叠为 `Pipeline details`。如果答案已生成但 SQLite 保存失败，`finalizing` 使用非致命 `warning`，`done.conversation_persisted=false`，前端保留答案并持续显示黄色提示。
+各阶段由后端推送，包含耗时、改写问题、候选数和使用的片段数。点击回答旁的状态可展开本轮详情。若 SQLite 保存失败，`finalizing` 发出 `warning`，`done.conversation_persisted=false`。前端保留答案并提示先复制。
 
 助手回答由 ReactMarkdown 负责块级排版，正文使用 `white-space: normal`，避免本地模型常见的标准 `\n\n` 段落分隔被 `pre-wrap` 二次放大；用户消息仍保留手动换行，Markdown 代码块继续保留缩进、连续空格和原始换行。后端不会为了显示效果粗暴合并模型换行，以免破坏代码、列表、引用和表格语义。
 
@@ -509,7 +517,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 261 项，前端 Node 测试为 14 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、Source 标签归并、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
+截至 2026-12-12，后端离线测试为 262 项，前端 Node 测试为 19 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、Source 标签归并、上传内容校验、文档删除、API 状态码、取消和日志并发写入。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -556,7 +564,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   261 项离线 unittest
+tests/                   262 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI
@@ -576,7 +584,7 @@ docker-compose.yml       Qdrant；full profile 含前后端
 - Memory Worker 只在无活跃查询时启动新摘要任务，但同步模型调用开始后无法抢占；单机部署可避免同时启动多个摘要，横向扩展仍需共享队列和分布式租约。
 - JSONL 和阶段耗时提供调试线索，但还没有 Prometheus/OpenTelemetry、告警和 trace 后端。
 - 还缺真实依赖集成测试、浏览器 E2E、并发/背压压测、故障注入和生成质量评估。
-- 前端功能集中在一个大型 `App.jsx`，后续应按 chat/upload/documents/conversations 拆分组件和 hooks。
+- 前端已拆分会话、输入、回答和文档组件。浏览器端到端测试尚需纳入 CI。
 
 这些边界是面试中应主动说明的工程取舍，不应包装成已经实现的企业级能力。
 

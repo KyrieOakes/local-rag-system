@@ -1,3 +1,4 @@
+import Icon from "./Icon";
 import { feedbackFor } from "../clarification";
 import EvidencePanel from "./EvidencePanel";
 
@@ -12,7 +13,7 @@ export default function ClarificationCard({ task, disabled, onSelect }) {
       {task.options.map(({ option_id: id, label, evidence }, index) => (
         <div className="clarify-option" key={id}>
           <button type="button" disabled={disabled} onClick={() => choose(id, label)}>
-            <span aria-hidden="true">{index + 1}</span>{label}
+            <span aria-hidden="true">{index + 1}</span>{label}<Icon name="right" size={17}/>
           </button>
           <EvidencePanel evidence={evidence} candidateLabel={label} />
         </div>

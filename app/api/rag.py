@@ -1,11 +1,12 @@
 """
 RAG 查询 API 路由模块。
 
-提供两个端点：
+提供以下端点：
+- GET /rag/model — 当前回答模型
 - POST /rag/query — 标准 RAG 查询，返回完整 JSON 响应
 - POST /rag/query/stream — SSE 流式 RAG 查询，逐 token 返回
 
-两个端点共享相同的请求体，串联了查询处理→路由门控→向量检索→答案生成的完整流水线。
+两个查询端点共享相同的请求体，串联了查询处理→路由门控→向量检索→答案生成的完整流水线。
 """
 
 import logging
@@ -30,6 +31,14 @@ logger = logging.getLogger(__name__)
 def shutdown_rag_background_tasks() -> None:
     """Drain accepted non-critical query trace writes during app shutdown."""
     shutdown_background_tasks(wait=True)
+
+
+@router.get("/model")
+def chat_model() -> dict[str, str]:
+    """只返回当前回答模型的提供方和标识。"""
+    provider = settings.llm_provider
+    model = settings.cloud_llm_model if provider == "cloud" else settings.llm_model
+    return {"provider": provider, "model": model}
 
 
 @router.post("/query", response_model=QueryResponse)

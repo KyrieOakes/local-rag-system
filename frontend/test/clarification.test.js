@@ -9,6 +9,8 @@ test("feedback contains the server revision and opaque choice, never a group fil
 
 test("turn zero is a valid transcript anchor and pages are one based", () => {
   assert.equal(evidenceLocation({ source: "会议", utterance: 0 }), "会议 · 发言 0");
+  assert.equal(evidenceLocation({ source: "vcsum-224/transcript.md", utterance: 9 }),
+    "会议 224 · 发言 9");
   assert.equal(evidenceLocation({ file_name: "项目", page: 0 }), "项目 · 第 1 页");
 });
 
