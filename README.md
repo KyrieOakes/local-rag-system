@@ -20,6 +20,8 @@
 
 生成模型由 `.env` 的 `LLM_PROVIDER` 控制。选择 `cloud` 时，主动聊天会把问题、相关上下文和检索片段发送给配置的模型。自动推荐不会调用云端，旧会话的后台摘要默认关闭。如需启用，设置 `CLOUD_MEMORY_WORKER_ENABLED=true` 并保持摘要服务开启。
 
+侧边栏「评估」的「V2 验收」区分完成任务和边界情况。点击环节可以查看逐项检查与耗时。使用独立的虚构样本，历史会议实验单列。[复跑场景验收](evaluation/README.md#工作台-v2-场景验收)
+
 ## 当前能力
 
 | 方向 | 已实现 | 关键边界 |
@@ -34,7 +36,7 @@
 | 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、文件夹上传、浅色和深色外观 | 会话搜索只匹配标题，浏览器端到端测试尚未纳入 CI |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 302 项 Python 测试、29 项前端测试、lint/build、GitHub Actions、评估 provenance | 真实模型 E2E、完整浏览器自动化和负载测试仍需补充 |
+| 质量保障 | 349 项 Python 测试、44 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
 
 ## 架构
 
@@ -546,7 +548,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 302 项，前端 Node 测试为 29 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
+截至 2026-12-12，后端离线测试为 349 项，前端 Node 测试为 44 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。本次对上传面板做了本地浏览器可见性检查；Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -593,7 +595,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   302 项离线 unittest
+tests/                   349 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI

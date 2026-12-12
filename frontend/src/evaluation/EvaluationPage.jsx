@@ -6,14 +6,15 @@ import Overview from "./Overview";
 import Review from "./Review";
 import Method from "./Method";
 import "./evaluation.css";
+import Acceptance from "./Acceptance.jsx";
 
-const views = { overview: "概览", review: "逐题复盘", method: "评测方法" };
+const views = { overview: "概览", review: "逐题复盘", method: "评测方法", acceptance: "V2 验收" };
 const datasets = { test: "保留集", dev: "开发集" };
 const model = modelLabel({ provider: "local", model: snapshot.settings.llm_model });
 
 export default function EvaluationPage({ sideButton, themeButton, onBack }) {
   const [split, setSplit] = useState("test");
-  const [view, setView] = useState("overview");
+  const [view, setView] = useState(import.meta.env.VITE_WORKSPACE_DEMO === "true" ? "acceptance" : "overview");
   const [arm, setArm] = useState("D");
   const [review, setReview] = useState({});
   const scroll = useRef(null);
@@ -46,10 +47,11 @@ export default function EvaluationPage({ sideButton, themeButton, onBack }) {
       </header>
       <div className="ev-scroll" ref={scroll}>
         <div className={"ev-content ev-" + view}>
+          {view === "acceptance" ? <Acceptance onBack={() => show("overview")}/> : <>
           <div className="ev-heading">
             <div>
               <h1>{view === "overview" ? "模糊回忆评估" : views[view]}</h1>
-              <p>离线实测<span>·</span>{model}<span>·</span>{snapshot.date.replaceAll("-", ".")}</p>
+              <p>历史问答实验<span>·</span>{model}<span>·</span>{snapshot.date.replaceAll("-", ".")}</p>
             </div>
             <div className="ev-segment" role="group" aria-label="评测数据集">
               {Object.entries(datasets).map(([id, name]) =>
@@ -66,6 +68,7 @@ export default function EvaluationPage({ sideButton, themeButton, onBack }) {
           {view === "review" && <Review key={split} snapshot={snapshot} split={split}
             initial={review} onBack={() => show("overview")} />}
           {view === "method" && <Method snapshot={snapshot} group={group} inspect={inspect}/>}
+          </>}
         </div>
       </div>
     </>

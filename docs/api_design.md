@@ -600,3 +600,7 @@ Host: 127.0.0.1:8001
 ## 生成模型切换
 
 沿用 `GET /rag/model` 和 `GET /health/ready`。前者只返回当前配置的 `provider`、`model`，后者对配置的模型列表、嵌入服务及 Qdrant 做连通性检查。就绪状态不代表已经生成过答案，实际验收另发一条虚构问题。
+
+## 工作台场景验收
+
+验收使用现有的 `/rag/query`、`/workspace`、`/workspace/ideas`、`/workspace/timeline`、`/workspace/read`、`/workspace/brief` 和文档读取接口。`#/evaluation` 的「V2 验收」读取构建时附带的 `workspace.json`，打开页面不会再次访问大模型。该页面只展示测试条件、检查结果、配置摘要与耗时。
