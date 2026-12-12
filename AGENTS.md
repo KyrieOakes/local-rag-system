@@ -103,6 +103,7 @@ The ingestion pipeline fingerprint includes collection, embedding endpoint/model
 ### Ingestion
 
 - `app/rag/ingestion/checksum_store.py` — authoritative SQLite `document_registry`, atomic version activation, durable predecessor-cleanup queue, stable collection-scoped IDs and legacy migration.
+- `scripts/benchmark_upload_embeddings.py` compares repeatable synthetic Chinese workloads against loopback embedding services. Use `--file-workers` to hold file concurrency fixed. This measures embedding only and does not reindex. See `docs/benchmarks/embedding-2026-12-12.csv` and the benchmark DevLog.
 - `app/rag/ingestion/batch_embedder.py` — OpenAI-compatible embedding requests through a process-wide bounded executor; validates response indexes and restores original batch/chunk order.
 - `app/rag/ingestion/bulk_writer.py` — metadata/count/dense-sparse schema validation, deterministic versioned point IDs, synchronous batched upsert, optional same-point named dense + BM25 sparse vectors, exact version/ID deletes, document listing.
 - `app/rag/ingestion/ingest_pipeline.py` — scan → identity/version → load/split → embed → new Qdrant version → atomic registry activation/cleanup enqueue → idempotent predecessor cleanup; explicit upload batches can use bounded independent-document workers while the outer lifecycle lock remains held; exact rollback, pending-cleanup retry, legacy upload adoption and safe removed-file reconciliation.
@@ -213,7 +214,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 400 Python unittest cases plus 64 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 404 Python unittest cases plus 64 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

@@ -35,7 +35,7 @@
 | 前端呈现 | 中文问答、会话搜索、候选澄清、原文高亮、评估与逐题复盘、批量导入、重名预览、批量删除、浅色和深色外观 | 支持标题和末轮出处搜索，暂未检索完整会话正文 |
 | 可靠性 | 会话与 memory job 同事务、单 Worker/租约/退避重试、用户推理优先、WAL/busy timeout、turn 幂等 | 查询轨迹仍是 best-effort；任务队列只适合当前单机进程 |
 | 安全 | 安全配置默认值、请求长度限制、上传大小/内容校验、提示词注入边界、可选 API Key | API Key 只适合简单边界保护，不替代用户体系、JWT、RBAC 或限流 |
-| 质量保障 | 400 项 Python 测试、64 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
+| 质量保障 | 404 项 Python 测试、64 项前端测试、lint/build、GitHub Actions、评估 provenance | 独立场景验收需要真实服务，浏览器和负载测试未纳入 CI |
 
 ## 架构
 
@@ -219,7 +219,9 @@ UPLOAD_INGESTION_CONCURRENCY=2
 
 `EMBEDDING_BATCH_SIZE` 是每个请求携带的 chunk 数；`EMBEDDING_MAX_CONCURRENCY` 是整个后端进程同时访问 embedding endpoint 的硬上限；`UPLOAD_INGESTION_CONCURRENCY` 是一个 multipart 批次内同时加载、切分和写入的文档上限。多个请求完成顺序可以不同，但代码按原 batch/chunk 索引归并，Qdrant point 顺序和文档版本语义不变。
 
-本地 GPU 建议从并发 2 开始。程序现在能真实发出并行 HTTP 请求，但 LM Studio 是否在模型执行层并行，仍取决于其运行时、GPU 内存和 parallel request 设置；提高到 4 前应观察显存、吞吐和错误率，不能把客户端并发等同于 GPU 核心线性加速。
+作为起点可以用默认的 2。一次本机 Qwen3-Embedding-4B 对照测试中，固定文件并发为 4 时，向量并发 3 和 4 处理同组长短文件的中位耗时分别为 8.638 秒和 8.602 秒。差距很小，3 的最慢请求耗时更短，因此这台机器把两个并发上限都设为 3。客户端并发不等于模型内部的并行度。
+
+复现命令为 `python -m scripts.benchmark_upload_embeddings`。只调用本机向量接口，使用虚构中文数据，不修改索引。参见[实验方法与结果](logs/DevLog-2026-12-12-多文件向量并发实测.md)和[逐轮记录](docs/benchmarks/embedding-2026-12-12.csv)。
 
 ## 快速开始
 
@@ -572,7 +574,7 @@ docker compose config
 git diff --check
 ```
 
-截至 2026-12-12，后端离线测试为 400 项，前端 Node 测试为 64 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
+截至 2026-12-12，后端离线测试为 404 项，前端 Node 测试为 64 项。它们覆盖配置校验、完整 turn Sliding Window、待压缩缓冲、结构化摘要/版本/旧游标迁移、memory outbox 的事务/合并/租约恢复、Worker 用户优先与重试、上下文预算、会话幂等、路由回退、dense/BM25/RRF/DBSF 检索、Rerank、检索指标与 Notebook 口径、版本化摄取/激活回滚/延迟清理、有界并发 embedding、文件夹递归遍历/过滤/同名路径、真实 SSE 阶段事件与持久化警告、来源归并与原文阅读顺序、上传内容校验、文档删除、API 状态码、取消、日志并发写入、报告重算与逐题回放完整性。
 
 这些测试大量 mock 了 Qdrant、LLM、embedding 和文件边界，因此通过不代表真实模型链路、Docker 网络、完整浏览器交互或负载性能已经被证明。另在独立测试集合用浏览器验证了混合批次导入、重名、部分失败、搜索和批量删除。Dense + BM25 还额外使用 Qdrant 1.18.2 的隔离临时 collection 验证了同 point 写入与 RRF 查询，但仍不等价于带真实 embedding/LLM 的全链路 E2E。
 
@@ -619,7 +621,7 @@ app/
 
 evaluation/              golden dataset、指标、CLI、Notebook
 frontend/                React/Vite 单页应用与 Nginx 镜像
-tests/                   400 项离线 unittest
+tests/                   404 项离线 unittest
 docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI
