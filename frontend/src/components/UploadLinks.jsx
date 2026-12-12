@@ -13,7 +13,7 @@ export default function UploadLinks({ message, busy, onSummary }) {
   const docs = uploadFiles(message.sources);
   if (!docs.length) return null;
   const list = message.routing === "uploads";
-  const canRead = list && onSummary;
+  const canRead = onSummary && (list || docs.length > 1);
   const multi = docs.length > 1;
   const buttons = docs.map(doc => <div className="upload-ref" key={doc.document_id}>
     <button aria-label={"打开原件 " + doc.source} onClick={() => setPreview(doc)} aria-haspopup="dialog">
@@ -25,10 +25,21 @@ export default function UploadLinks({ message, busy, onSummary }) {
       <Icon name="spark" size={15}/>{multi ? "总结" : "总结这份文件"}
     </button>}
   </div>);
+  const rows = <div className="upload-file-list" role="group" aria-label="本批文件">{buttons}</div>;
+  const notice = canRead && remote && <small>点「总结」会将所选文档的原文片段交给云端模型。</small>;
   return (
     <div className={"upload-links" + (multi ? " upload-multiple" : "")}>
-      {multi ? <div className="upload-file-list" role="group" aria-label="本批文件">{buttons}</div> : buttons}
-      {canRead && remote && <small>点「总结」会将所选文档的原文片段交给云端模型。</small>}
+      {multi && !list ? <details className="upload-manifest">
+        <summary><Icon name="file" size={15}/>查看这 {docs.length} 份文件<Icon name="down" size={14}/></summary>
+        {rows}
+        {notice}
+      </details> : <>
+        {multi ? rows : buttons}
+        {canRead && multi && <button className="read-batch" disabled={busy} onClick={() => onSummary(docs[0].upload_batch_id)}>
+          <Icon name="spark" size={15}/>总结整批文件
+        </button>}
+        {notice}
+      </>}
       {preview && <Suspense fallback={<Dialog title="打开文档" onClose={() => setPreview(null)}><p>正在加载阅读器…</p></Dialog>}>
         <DocumentPreview document={preview} onClose={() => setPreview(null)}/>
       </Suspense>}

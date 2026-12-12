@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { phaseLabel, progressText, progressDetail, pipelineElapsedMs } from "../streamPresentation";
 import { clarificationPrompt } from "../presentation";
 import { readingPages, statementGroups } from "../clarification";
-import { visibleUploadText } from "../uploadChat";
+import { uploadParagraphs, visibleUploadText } from "../uploadChat";
 import UploadLinks from "./UploadLinks";
 import ClarificationCard from "./ClarificationCard";
 import CopyButton from "./CopyButton";
@@ -26,12 +26,14 @@ function Progress({ message }) {
   const current = steps.at(-1);
   const label = {
     rag: "已检索知识库", direct: "直接回答", greeting: "快捷回复", uploads: "已查阅上传记录",
-    upload_summary: "已阅读上传文档", upload_question: "已查阅指定文件",
+    upload_count: "已核对上传数量", upload_summary: "已阅读上传文档", upload_question: "已查阅上传文档",
   };
   const checked = steps.some(step => step.metadata?.intent === "project_lookup");
+  const { completed_files: done, total_files: total } = current?.metadata || {};
+  const progress = total ? done === total ? "正在整理要点…" : `正在阅读 · ${done} / ${total} 份` : "";
   const summary = stopped ? "已停止" : warning ? progressText(warning)
     : message.clarification?.cue ? "已对照候选原文"
-    : streaming ? (current ? phaseLabel(current.phase) + "中…" : "正在处理…")
+    : streaming ? progress || (current ? phaseLabel(current.phase) + "中…" : "正在处理…")
     : checked ? "已查阅项目记录" : label[routing] || "处理过程";
   const duration = elapsed(pipelineElapsedMs(steps) ?? message.elapsed);
   if (!steps.length) return <small role="status">{summary}</small>;
@@ -73,8 +75,9 @@ function Answer({ message, active, latest, busy, onSelect, onSummary }) {
   const { content, streaming, sources, clarification } = message;
   const uploads = message.routing?.startsWith("upload");
   const [page, setPage] = useState(null);
-  const statements = statementGroups(content, sources);
+  const statements = uploads ? null : statementGroups(content, sources);
   const pages = readingPages(sources, statements);
+  const digest = uploads && uploadParagraphs(message, pages);
   const multiple = statements?.length > 1;
   return (
     <article className="answer">
@@ -82,7 +85,16 @@ function Answer({ message, active, latest, busy, onSelect, onSummary }) {
         <strong>Local RAG</strong>
         <Progress message={message}/>
       </header>
-      {statements ? statements.map((part, index) => {
+      {digest ? <div className="prose upload-digest">
+        {digest.map(({ text, page, position, source }, index) =>
+          <p key={index} className={position ? "upload-finding" : text === "验证与取舍" ? "digest-section" : "verbatim"}>
+            {text}
+            {position && <button className="statement-source" type="button" aria-haspopup="dialog"
+              title={source} aria-label={`查看第 ${position} 份的原文 ${source}`} onClick={() => setPage(page)}>
+              <Icon name="book" size={13}/>原文 {position}
+            </button>}
+          </p>)}
+      </div> : statements ? statements.map((part, index) => {
         const first = pages.findIndex(ref => ref.claim_index === index);
         return (
           <section className="statement" key={index}>
@@ -101,7 +113,7 @@ function Answer({ message, active, latest, busy, onSelect, onSummary }) {
           ? <p className="verbatim">{active ? clarificationPrompt(content, clarification.options) : visibleUploadText(message)}</p> : <ReactMarkdown skipHtml components={{ img: () => null }}>{content}</ReactMarkdown>}
       </div>}
       {active && !streaming && <ClarificationCard task={clarification} onSelect={onSelect} disabled={busy}/>}
-      {!streaming && uploads && !pages.length && <UploadLinks message={message} busy={busy} onSummary={onSummary}/>}
+      {!streaming && uploads && message.routing !== "upload_count" && (!pages.length || digest) && <UploadLinks message={message} busy={busy} onSummary={onSummary}/>}
       {!streaming && (latest || !multiple) && <SourceInvite pages={pages} latest={latest} onOpen={() => setPage(0)}/>}
       {page !== null && pages[page] && <SourceReader pages={pages} index={page}
         onChange={setPage} onClose={() => setPage(null)}/>}

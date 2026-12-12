@@ -256,7 +256,7 @@ X-Content-Type-Options: nosniff
 | `history[].content` | 最大 100000 字符 |
 | `force_rag` | 默认 `false` |
 | `upload_batch_id` | 可选。上传结果的批次 UUID 或系统恢复的 `legacy-` 编号，按当前集合校验 |
-| `allow_remote_upload` | 严格布尔值，默认 `false`。仅对本轮上传文档的原文解读生效 |
+| `allow_remote_upload` | 严格布尔值，默认 `false`。仅允许本轮使用云端判断上传追问意图、解读相关片段和归纳核过的要点 |
 
 `history` 不是服务端长期记忆的替代品，只用于并行请求、连接中断和旧版本遗留状态下的浏览器尾部对账。
 
@@ -293,8 +293,9 @@ X-Content-Type-Options: nosniff
 | `direct` | Layer 1 直接回答，无检索 |
 | `rag` | 常规检索和回答，`force_rag` 对普通问题强制检索 |
 | `uploads` | 在本地核对上传记录、文件列表和需要补充的编号 |
-| `upload_summary` | 一次最多总结 4 个当前可用版本，长文标明取样 |
-| `upload_question` | 使用指定文件回答，多个同名候选先选编号 |
+| `upload_count` | 本机核对整批数量，含失败、待完成、不可用提示，不读取正文 |
+| `upload_summary` | 按上传顺序分组，每轮最多解读 24 个可用版本，长文标明取样 |
+| `upload_question` | 基于指定批次、编号或核实过的线索回答。文件名有多个匹配时先选编号 |
 
 `sources[].score` 是当前 dense、BM25、RRF/DBSF 或 Rerank 策略的最终排序分数，不保证跨策略同量纲。客户端只应在相同策略与配置内比较，不应使用一个固定阈值解释所有分数。
 
@@ -308,7 +309,7 @@ X-Content-Type-Options: nosniff
 
 ### 上传问答
 
-两种问答接口都接受以下请求。未指定批次时，明确的最近上传问题按集合选择最新记录，简短追问只沿用上一条服务端已保存回复的上传引用。有效澄清反馈优先。客户端提供的 `history` 文本不能指定文件。上传问答的范围即使在强制检索模式下也保持不变。
+两种问答接口都接受以下请求。未指定批次时，明确的最近上传问题按集合选择最新记录，简短追问使用服务端保存的上传批次和编号。兼容早期版本时，最多跨过两轮仍在追问该批的普通检索回复，仅使用更早的上传引用定位文件。换话题、中断或无有效批次时停止回溯。有效澄清反馈优先。客户端提供的 `history` 文本不能指定文件。上传问答的范围即使在强制检索模式下也保持不变。
 
 ```json
 {"question":"我刚上传了什么文件？","conversation_id":"example"}
@@ -327,6 +328,31 @@ X-Content-Type-Options: nosniff
 ```
 
 解读响应中的 `sources` 另含 `quote`、`content` 和 `evidence_id`。`upload_position` 从 1 开始，按整个上传操作的原顺序计数。一个文件可有多条依据，不生成检索分数。读取失败或版本变化时不改查全库。无云端授权时只展示明确标明的本机摘录。SSE 增加 `uploads` 或 `reading` 进度阶段，之后复用 `routing`、`token`、`sources` 和 `done` 事件。
+
+#### 多文件与追问
+
+批次清单最多展示 12 份。整批解读按原编号分页，超过 24 份可在同一会话紧接着回复「继续」。出现未完成或失效项时会提示，可用文件的编号保持不变。以下示例仅列关键字段。
+
+```json
+{"question":"就这几份吗？","conversation_id":"example"}
+```
+
+```json
+{"routing":"upload_count","answer":"这次上传一共 5 份。","conversation_id":"example","conversation_persisted":true}
+```
+
+```json
+{"question":"所以我主要改进了什么？","conversation_id":"example","allow_remote_upload":true}
+```
+
+```json
+{"routing":"upload_question","answer":"〔2〕导入前可以核对文件路径。\n\n〔1〕支持按项目找回历史对话。","sources":[{"source":"导入.md","upload_position":2,"claim_index":0,"quote":"导入前可以核对文件路径。"},{"source":"会话.md","upload_position":1,"claim_index":1,"quote":"支持按项目找回历史对话。"}]}
+```
+
+- `claim_index` 从 0 开始，指向以两个换行分隔的段落，包含开头概括和分组标题的位置。段落可以按主题重排。`upload_position` 始终指向原上传编号，恢复单份、打开原件时仍核对 ID 和版本。
+- `sources[].upload_has_more` 为 `true` 表示还有下一页。只含上传信息、`content` 为空的条目用于保持选择范围，不能当作支持结论的引文。整批摘要在文本末尾附文件清单，页面以可展开列表呈现。
+- 批量解读在 `status` 事件的 `metadata.completed_files` 和 `metadata.total_files` 中报告处理进度。处理完成的文件也可能缺少依据，进度不代表已成功生成同等数量的答案。
+- 核对数量不需要云端。模糊追问在本轮允许时可能用到问题和候选文件名。模型只能提出当前有效范围内的编号。读取原文后先逐项核对引文、数值和限定条件，再将通过核对的要点归纳。未通过的草稿不作为 `token` 流出。
 
 ### `POST /rag/query/stream`
 

@@ -57,11 +57,13 @@ export default function useChat() {
 
   const last = messages.findLast(m => m.role === "assistant" && !m.failed);
   const pending = last?.clarification ? last : null;
+  const readingUpload = last?.routing?.startsWith("upload") && last.sources?.length > 0
+    && !last.progressSteps?.some(step => step.phase === "finalizing" && step.state === "warning");
   useEffect(() => {
     if (loading || busy) return;
-    if (conversationId && pending) sessionStorage.setItem(pendingKey, conversationId);
+    if (conversationId && (pending || readingUpload)) sessionStorage.setItem(pendingKey, conversationId);
     else sessionStorage.removeItem(pendingKey);
-  }, [conversationId, pending, loading, busy]);
+  }, [conversationId, pending, readingUpload, loading, busy]);
 
   function reset() {
     active.current?.abort();

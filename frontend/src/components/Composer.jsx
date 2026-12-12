@@ -67,7 +67,7 @@ export function Composer({ inputRef, value, setValue, brief, groups, onSend, onS
         }}
         aria-label="输入问题" placeholder={waiting ? "描述更多线索，或直接选择上方的选项…" : "输入问题，或描述你记得的线索…"} />
       {uploadDisclosure && <small className="upload-disclosure" role="status">
-        如需解读上传文档，发送后会将相关原文片段交给云端模型。
+        如需结合上传资料，发送后会将相关文件名和原文片段交给云端模型。
       </small>}
       {brief && !!groups?.length && <BriefSuggestion key={brief} mode={brief} groups={groups} text={value}/>}
       <div className="composer-tools">

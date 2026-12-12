@@ -46,6 +46,7 @@ class QueryRequest(BaseModel):
 
 
 class SourceChunk(BaseModel):
+    upload_has_more: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     upload_batch_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     upload_unchanged: bool | None = Field(default=None, exclude_if=lambda value: value is None)
     upload_position: int | None = Field(default=None, ge=1, exclude_if=lambda value: value is None)
@@ -70,7 +71,7 @@ class QueryResponse(BaseModel):
     answer: str
     sources: list[SourceChunk]
     conversation_id: str
-    routing: str  # rag, direct, greeting, uploads, upload_summary or upload_question
+    routing: str  # rag, direct, greeting, uploads, upload_count, upload_summary or upload_question
     conversation_persisted: bool = True
     clarification: Clarification | None = Field(default=None, exclude_if=lambda value: value is None)
     action: str | None = Field(default=None, exclude_if=lambda value: value is None)

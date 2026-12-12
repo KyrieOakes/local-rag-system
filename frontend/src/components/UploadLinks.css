@@ -26,3 +26,41 @@
   .upload-ref button, .upload-file-list { padding: 7px 9px; }
   .upload-ref button { gap: 5px; }
 }
+
+.upload-digest .upload-finding {
+  position: relative;
+  padding-inline-start: 17px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 10px;
+  align-items: start;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.upload-finding::before {
+  content: "";
+  position: absolute;
+  inset: .81em auto auto 1px;
+  width: 5px;
+  height: 5px;
+  background: var(--muted);
+  border-radius: 50%;
+}
+.upload-manifest summary, .upload-links .read-batch {
+  width: fit-content;
+  font-size: 13px;
+  gap: 6px;
+  color: var(--blue);
+  padding: 6px 1px;
+}
+.upload-links .read-batch { padding: 8px 13px; margin-top: 8px; background: var(--tint); }
+.upload-manifest summary { color: var(--muted); }
+.upload-manifest summary:hover { color: var(--blue); }
+.upload-manifest summary svg:last-child { transition: transform .18s; }
+.upload-manifest[open] summary svg:last-child { transform: rotate(180deg); }
+.upload-manifest[open] summary { margin-bottom: 5px; }
+.upload-digest .upload-finding .statement-source { margin: 0; white-space: nowrap; }
+
+.upload-manifest .upload-file-list { max-height: 52dvh; }
+.upload-digest .digest-section { margin-top: 1em; font-weight: 600; font-size: .94em; }

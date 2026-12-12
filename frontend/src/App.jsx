@@ -9,7 +9,7 @@ import Sidebar, { HistorySearch } from "./components/Sidebar";
 import { Library } from "./components/Library";
 import Upload from "./components/Upload";
 import { collectDroppedEntries } from "./folderUpload";
-import { uploadContext } from "./uploadChat";
+import { previousUpload, uploadContext } from "./uploadChat";
 import Settings from "./components/Settings";
 import { Composer } from "./components/Composer";
 import Thread from "./components/Thread";
@@ -211,7 +211,7 @@ export default function App() {
   }
 
   const remote = model?.provider === "cloud";
-  const upload = uploadContext(input, freshBatch, chat.messages.at(-1), remote);
+  const upload = uploadContext(input, freshBatch, previousUpload(chat.messages), remote);
 
   function summarize(batchId, position) {
     const question = position ? `请总结这批上传的第 ${position} 份文件。` : "我刚才上传了什么？帮我总结一下。";

@@ -21,6 +21,7 @@ STEP 6 — 组装响应 + 记录日志
 import asyncio
 import json
 import logging
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -562,6 +563,32 @@ def _sse_event(event: str, data: dict | str) -> str:
     return f"event: {event}\ndata: {payload}\n\n"
 
 
+async def _upload_events(request):
+    """Emit real per-file progress. Never stream unvalidated drafts."""
+    loop = asyncio.get_running_loop()
+    queue = asyncio.Queue()
+    cancelled = threading.Event()
+
+    def update(done, total):
+        if not cancelled.is_set():
+            loop.call_soon_threadsafe(queue.put_nowait, (done, total))
+
+    work = asyncio.create_task(asyncio.to_thread(
+        recent_uploads.answer, request, progress=update, cancelled=cancelled,
+    ))
+    work.add_done_callback(lambda _: queue.put_nowait(None))
+    try:
+        while (progress := await queue.get()) is not None:
+            done, total = progress
+            yield _status_event("reading", "running", f"已处理 {done} / {total} 份",
+                                completed_files=done, total_files=total)
+        yield await work
+    finally:
+        cancelled.set()
+        if not work.done():
+            work.cancel()
+
+
 async def query_rag_stream(
     question: str,
     top_k: int = 5,
@@ -613,11 +640,15 @@ async def _query_rag_stream_impl(
             allow_remote=allow_remote_upload,
         )
         if request:
-            phase = "uploads" if request.task == "list" else "reading"
+            phase = "uploads" if request.task in {"list", "count", "missing"} else "reading"
             yield _status_event(phase, "running", "正在核对上传记录…" if phase == "uploads" else "正在核对上传文件和原文…")
-            reply = await asyncio.to_thread(recent_uploads.answer, request)
+            async for event in _upload_events(request):
+                if isinstance(event, recent_uploads.Reply):
+                    reply = event
+                else:
+                    yield event
             yield _sse_event("routing", {"routing": reply.routing, "conversation_id": conversation_id})
-            yield _status_event(phase, "completed", "已核对上传记录" if reply.routing == "uploads" else "已按文件版本核对",
+            yield _status_event(phase, "completed", "已核对上传记录" if reply.routing in {"uploads", "upload_count"} else "已按文件版本核对",
                                 elapsed_seconds=time.perf_counter() - total_start)
             for part in _iter_text_chunks(reply.text):
                 yield _sse_event("token", part)

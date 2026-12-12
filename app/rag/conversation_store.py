@@ -280,6 +280,27 @@ class ConversationStore:
             return None, []
         return row["routing"], json.loads(row["sources"]) if row["sources"] else []
 
+    def recent_exchanges(self, conversation_id: str) -> list[tuple[str, str | None, list[dict]]]:
+        """Newest first. Return only adjacent completed turns, never assistant prose."""
+        if not self._initialized:
+            return []
+        with self._get_conn() as conn:
+            rows = conn.execute("""
+                SELECT role, turn_id, routing,
+                       CASE WHEN role='user' AND length(content) <= 600 THEN content END AS question,
+                       CASE WHEN role='assistant' AND length(CAST(sources AS BLOB)) <= 262144
+                            THEN sources END AS refs
+                FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 6
+            """, (conversation_id,)).fetchall()
+        turns = []
+        for reply, user in zip(rows[::2], rows[1::2]):
+            if (reply["role"] != "assistant" or user["role"] != "user"
+                    or reply["turn_id"] != user["turn_id"]):
+                break
+            refs = json.loads(reply["refs"]) if reply["refs"] else []
+            turns.append((user["question"] or "", reply["routing"], refs))
+        return turns
+
     def latest_sources(self, conversation_id: str) -> list[dict]:
         """Use only the immediately preceding saved reply to ground a short follow-up."""
         return self.latest_reply(conversation_id)[1]

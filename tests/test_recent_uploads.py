@@ -40,6 +40,10 @@ class UploadChatTest(unittest.TestCase):
 
     @staticmethod
     def generate(prompt, data, **kw):
+        if "可选文件" in data:
+            return {"action": "other", "positions": []}
+        if "要点" in data:
+            return {"overview": "", "order": [item["编号"] for item in data["要点"]]}
         quote = data["材料"][0].split("。")[0] + "。"
         return {"items": [{"answer": quote.replace("仍是", "是"), "quote": quote}]}
 
@@ -170,17 +174,440 @@ class UploadChatTest(unittest.TestCase):
         self.assertNotIn("小刘", str(third))
         self.assertEqual(third["sources"][0]["upload_position"], 3)
 
-    def test_large_batch_requests_selection_before_model_calls(self):
+    def test_large_batch_uses_all_valid_sources_even_when_list_is_compact(self):
         record_upload([self.doc(f"第{i}组/周报.txt", f"文档编为第{i}组。") for i in range(1, 15)])
-        listing = self.ask(QUESTION)
+        listing = self.ask("刚刚传了什么")
         self.assertIn("14 份", listing["answer"])
         self.assertEqual(len(listing["sources"]), recent_uploads.MAX_LIST)
         self.model.assert_not_called()
+        full = self.ask("总结一下")
+        self.assertEqual([s["upload_position"] for s in full["sources"]], list(range(1, 15)))
+        self.model.reset_mock()
         subset = self.ask("总结第 2 到 4 份")
         self.assertEqual([s["upload_position"] for s in subset["sources"]], [2, 3, 4])
-        self.assertEqual(self.model.call_count, 3)
+        self.assertEqual(self.model.call_count, 4)  # three readings, one synthesis
         last = self.ask("总结第十四份")
         self.assertEqual(last["sources"][0]["upload_position"], 14)
+
+    def make_batch(self, n=5):
+        samples = [self.doc(f"简报/第{i}期.md", f"团队改进了第{i}组的文档处理。外部验证尚未完成。")
+                   for i in range(1, n + 1)]
+        return record_upload(samples)
+
+    def test_screenshot_flow_keeps_all_five_across_count_reload_and_follow_up(self):
+        batch = self.make_batch()
+        first = self.ask("我刚才上传了什么？帮我总结一下。")
+        self.assertEqual(first["routing"], "upload_summary")
+        self.assertIn("5 份", first["answer"])
+        self.assertNotIn("最多", first["answer"])
+        self.assertEqual(len(first["sources"]), 5)
+        for i, ref in enumerate(first["sources"], 1):
+            self.assertIn(f"第{i}组", first["answer"])
+            self.assertIn(f"第{i}期.md", first["answer"])
+            self.assertIn(f"第{i}组", first["answer"].split("\n\n")[ref["claim_index"]])
+        self.model.reset_mock()
+        record_upload([self.doc("更新的无关项目.md", "该项目负责人是小刘。")])
+        with patch.object(recent_uploads, "read_document") as read, patch.object(reading, "read_document") as assist:
+            count = self.ask("就这几个呢")
+            self.assertEqual(count["routing"], "upload_count")
+            self.assertIn("5 份", count["answer"])
+            self.assertNotIn("21", count["answer"])
+            read.assert_not_called()
+            assist.assert_not_called()
+            self.model.assert_not_called()
+        with patch("app.rag.conversation_store._store", ConversationStore(self.root / "messages.db")):
+            question = "所以我主要提升了什么"
+            answer = self.ask(question, force_rag=True, history=[{"role": "user", "content": "总结另一批。"}])
+            self.assertEqual(answer["routing"], "upload_question")
+            self.assertEqual({s["upload_batch_id"] for s in answer["sources"]}, {batch})
+            self.assertEqual(len(answer["sources"]), 5)
+            self.assertNotIn("小刘", str(self.model.call_args_list))
+            self.assertEqual([c.args[1]["问题"] for c in self.model.call_args_list], [question] * 6)
+            self.assertNotIn("外部验证", str(self.model.call_args.args[1]))
+            self.assertEqual(len(self.model.call_args.args[1]["要点"]), 5)
+
+    def test_old_blocked_summary_and_scoped_legacy_detours_can_resume(self):
+        batch = self.make_batch()
+        old = self.ask("刚才上传了什么？")
+        self.store.save_exchange("old", QUESTION, "一次最多能解读 4 份。", old["sources"], "uploads")
+        self.assertEqual(self.ask("就这几个呢", "old")["routing"], "upload_summary")
+        self.store.save_exchange("legacy", QUESTION, "旧清单", old["sources"], "uploads")
+        for question in ["就这几个呢", "所以我主要提升了什么"]:
+            self.store.save_exchange("legacy", question, "旧检索输出", [{"source": "其他.md"}], "rag")
+        record_upload([self.doc("其他.md", "无关项目内容。")])
+        result = self.ask("帮我总结一下我做了哪些改进", "legacy")
+        self.assertEqual(result["routing"], "upload_question")
+        self.assertEqual({s["upload_batch_id"] for s in result["sources"]}, {batch})
+        self.assertEqual(len(result["sources"]), 5)
+        self.assertNotIn("无关项目", result["answer"])
+        self.store.save_exchange("legacy", "银行接口为什么超时", "换了主题", [], "rag")
+        self.assertIsNone(recent_uploads.route("所以我主要提升了什么", "legacy"))
+
+    def test_variations_and_scope_boundaries(self):
+        self.make_batch()
+        self.ask("刚才上传了哪些文档")
+        for q in ["就这几个吗", "只有这些吗？", "一共几份", "就这五份吗", "还有其他文件吗"]:
+            with self.subTest(q=q):
+                self.assertEqual(self.ask(q)["routing"], "upload_count")
+        self.model.assert_not_called()
+        for q in ["所以我主要提升了什么", "主要改进了哪些方面？", "这几份有什么共同点", "这次我都做了什么",
+                  "我刚才上传的这些资料有哪些亮点？", "这些文档中的风险有哪些", "这几个文件有什么不同"]:
+            with self.subTest(q=q):
+                self.assertEqual(recent_uploads.route(q, "chat").task, "question")
+        for q in ["那这几份各自讲了什么", "帮我总结这几个文件", "这几个一起总结一下", "这批都讲了什么"]:
+            with self.subTest(q=q):
+                self.assertEqual(recent_uploads.route(q, "chat").task, "summary")
+        for q in ["总结一下昨天的会议", "总结一下我们的对话", "明天的天气怎么样", "这个项目什么时候上线",
+                  "我昨天做了什么", "我如何提升我的英语水平", "如何提升上传速度", "换个话题，我主要提升了什么"]:
+            with self.subTest(q=q):
+                self.assertIsNone(recent_uploads.route(q, "chat"))
+        self.assertIsNone(recent_uploads.route("所以我主要提升了什么", "fresh"))
+
+    def test_verified_subset_does_not_expand_on_followup(self):
+        self.make_batch()
+        self.ask("我刚上传的第 2 到 4 份请总结一下")
+        selected = self.ask("所以我主要提升了什么？")
+        self.assertEqual([s["upload_position"] for s in selected["sources"]], [2, 3, 4])
+        whole = self.ask("那这批全部总结一下。")
+        self.assertEqual(len(whole["sources"]), 5)
+        self.assertEqual(len(self.ask("请总结第 1 到 5 份")["sources"]), 5)
+        self.assertEqual(self.ask("第 5 份讲了什么")["sources"][0]["upload_position"], 5)
+
+    def test_followup_fresh_opt_in_required_after_count(self):
+        self.make_batch()
+        self.device.return_value = False
+        self.ask("我刚上传了什么？")
+        self.ask("只有这几份吗", allow_remote_upload=True)
+        self.model.assert_not_called()
+        preview = self.ask("所以我主要提升了什么")
+        self.assertIn("只在本地", preview["answer"])
+        self.model.assert_not_called()
+        preview = self.ask("只在本地总结这几份", allow_remote_upload=True)
+        self.assertIn("只在本地", preview["answer"])
+        self.model.assert_not_called()
+
+    def test_remaining_page_stays_on_receipt_and_never_restarts(self):
+        batch = self.make_batch(26)
+        first = self.ask(QUESTION)
+        self.assertEqual(len(first["sources"]), 24)
+        self.assertTrue(first["sources"][0]["upload_has_more"])
+        self.assertIn("还有 2 份", first["answer"])
+        record_upload([self.doc("更新.md")])
+        tail = self.ask("继续")
+        self.assertEqual([s["upload_position"] for s in tail["sources"]], [25, 26])
+        self.assertEqual({s["upload_batch_id"] for s in tail["sources"]}, {batch})
+        self.assertNotIn("还有", tail["answer"])
+        self.model.reset_mock()
+        self.assertEqual(self.ask("继续")["routing"], "upload_count")
+        self.model.assert_not_called()
+
+    def test_explanations_require_their_own_evidence_and_reduction_is_optional(self):
+        self.make_batch()
+        def model(prompt, data, **kw):
+            if "要点" in data:
+                return {"overview": "整个上传速度显著提升了90%。", "order": [2, 4, 4, 99]}
+            if "第2组" in data["材料"][0]:
+                return {"items": [{"answer": "第二组提升了90%。", "quote": "另一个项目的句子。"}]}
+            return self.generate(prompt, data)
+        self.model.side_effect = model
+        result = self.ask("我上传的这批材料有哪些改进？")
+        self.assertNotIn("90%", result["answer"])
+        self.assertNotIn("第2组", str(self.model.call_args.args[1]))
+        missing = next(ref for ref in result["sources"] if ref["upload_position"] == 2)
+        self.assertFalse(missing.get("quote"))
+        self.assertEqual(len(result["sources"]), 5)
+        self.assertIn("第 2 份", result["answer"])
+        self.assertIn("第5组", result["answer"])
+
+    def test_version_change_at_synthesis_discards_the_entire_draft(self):
+        self.make_batch()
+        def model(prompt, data, **kw):
+            if "要点" in data:
+                self.doc("简报/第3期.md", "新版本不应出现。")
+                return {"overview": "表现良好"}
+            return self.generate(prompt, data)
+        self.model.side_effect = model
+        result = self.ask(QUESTION)
+        self.assertIn("变化", result["answer"])
+        self.assertFalse(result["sources"])
+        self.assertNotIn("第1组", str(result))
+
+    def test_stream_progress_and_source_order_are_real(self):
+        self.make_batch()
+        response = self.client.post("/rag/query/stream", json={"question": QUESTION, "conversation_id": "stream"})
+        events = [(t[7:], json.loads(v[6:])) for t, v in
+                  (part.splitlines() for part in response.text.strip().split("\n\n"))]
+        steps = [e["metadata"]["completed_files"] for k, e in events if k == "status"
+                 and "completed_files" in e.get("metadata", {})]
+        self.assertEqual(steps, list(range(6)))
+        self.assertEqual(dict(events)["routing"]["routing"], "upload_summary")
+        self.assertEqual(len(dict(events)["sources"]), 5)
+        self.assertEqual(self.ask("就这几个呢", "stream")["routing"], "upload_count")
+
+    def test_unique_title_then_implicit_why_needs_no_global_search_or_classifier(self):
+        record_upload([self.doc("研发/队列基准记录.md", "本机选择 `WORKERS=7`，避免排队。"),
+                       self.doc("研发/页面调整.md", "工具栏支持显示项目名。")])
+        self.ask("刚才上传了什么")
+        for text in ["那个队列最后选的是七还是八", "为什么不是8"]:
+            result = self.ask(text)
+            self.assertEqual(result["routing"], "upload_question")
+            self.assertEqual([s["upload_position"] for s in result["sources"]], [1])
+        self.assertEqual(self.model.call_count, 2)
+        self.assertTrue(all("材料" in call.args[1] for call in self.model.call_args_list))
+
+    def test_numeric_choices_and_generalization_have_tight_boundaries(self):
+        quote = "本机选择 `WORKERS=7`、`SIZE=32`。"
+        self.assertTrue(reading.supported_summary("是7。", quote))
+        for false_number in ["是8。", "是32。", "是7人。"]:
+            self.assertFalse(reading.supported_summary(false_number, quote))
+        for non_choice in ["可以考虑选择 7。", "在 7 和 8 之间还未确认。", "建议选用 7。", "不采用 7。"]:
+            self.assertFalse(reading.supported_summary("是7。", non_choice))
+        limit = "两次样本无法估计总体表现。"
+        self.assertTrue(reading.supported_summary("不能，两次样本无法估计总体表现。", limit))
+        self.assertFalse(reading.supported_summary("两次样本能估计总体表现。", limit))
+        self.assertFalse(reading.supported_summary("测试选对两次，说明整体更准。", "测试选对两次。"))
+
+    def test_ordinal_selects_a_document_not_a_numbered_paragraph(self):
+        self.make_batch()
+        self.ask("最近上传了什么")
+        result = self.ask("第 4 份解决的啥")
+        self.assertEqual(result["sources"][0]["upload_position"], 4)
+        self.assertEqual(self.model.call_args.args[1]["问题"], "解决的啥")
+        result = self.ask("那第 2 份里，版本变了怎么办")
+        self.assertEqual(result["sources"][0]["upload_position"], 2)
+        self.assertEqual(self.model.call_args.args[1]["问题"], "版本变了怎么办")
+
+    def test_explicit_summary_section_prioritized_over_engineering_appendix(self):
+        focus = "先展示多个目标文件的路径，给使用者一次核对和调整的机会，避免错误覆盖。"
+        body = "# 批量处理\n\n## 概览与背景\n\n" + focus + "\n\n## 附录\n\n另一项单元测试通过。"
+        spans = [reading.Passage(0, body)]
+        self.assertEqual(reading._highlights(spans), focus)
+        self.assertEqual(reading._highlights([reading.Passage(0, "不是 Markdown。")]), "")
+
+    def test_ambiguous_followup_model_only_selects_from_the_receipt(self):
+        self.make_batch()
+        self.ask("刚才上传了什么")
+        self.device.return_value = False
+        self.model.side_effect = None
+        self.model.return_value = {"action": "question", "positions": [99]}
+        blocked = self.ask("我这一天忙活啥了", allow_remote_upload=True,
+                           history=[{"role": "assistant", "content": "其他批次的保密资料"}])
+        self.assertEqual(blocked["routing"], "uploads")
+        self.model.assert_called_once()
+        self.assertNotIn("团队改进", str(self.model.call_args))
+        self.assertNotIn("保密资料", str(self.model.call_args))
+        self.model.reset_mock()
+        self.model.side_effect = [{"action": "question", "positions": [3]}, {
+            "items": [{"answer": "团队改进了第3组的文档处理。", "quote": "团队改进了第3组的文档处理。"}]
+        }]
+        scoped = self.ask("我说的中间那个小组怎么样了", allow_remote_upload=True)
+        self.assertEqual({s["upload_position"] for s in scoped["sources"]}, {3})
+        self.assertEqual(self.model.call_count, 2)
+        self.assertNotIn("第2组", str(self.model.call_args))
+
+    def test_unapproved_cloud_and_local_only_never_invoke_semantic_classifier(self):
+        self.make_batch()
+        self.device.return_value = False
+        self.ask("这次上传了什么？")
+        result = self.ask("只在本地看看我做了什么", allow_remote_upload=True)
+        self.assertIn("只在本地", result["answer"])
+        self.model.assert_not_called()
+
+    def test_unsupported_first_answer_does_not_leave_unrelated_detail_in_its_place(self):
+        record_upload([self.doc("备选方案.md", "本机选择 `WORKERS=7`。附录提到了打印。")])
+        self.ask("最近上传了什么")
+        self.model.side_effect = [
+            {"items": [{"answer": "选了8。", "quote": "本机选择 `WORKERS=7`。"},
+                       {"answer": "附录提到了打印。", "quote": "附录提到了打印。"}]},
+            {"items": [{"answer": "是7。", "quote": "本机选择 `WORKERS=7`。"}]},
+        ]
+        result = self.ask("第 1 份里为什么要选这个值")
+        self.assertEqual(result["answer"], "是7。")
+        self.assertEqual(self.model.call_count, 2)
+        self.assertIn("校对", self.model.call_args.args[1])
+
+    def test_controlled_reordering_separates_validation_and_cannot_drop_any_file(self):
+        docs = [self.doc("实测.md", "本机实测耗时很接近。"), self.doc("表格.md", "表格显示来源。"),
+                self.doc("筛选.md", "筛选支持项目名。")]
+        record_upload(docs)
+        self.ask("我刚上传了哪些？")
+        def model(prompt, data, **kw):
+            if "要点" in data:
+                return {"order": [2, 1, 3], "checks": [1], "overview": "表格显示来源，筛选支持项目名。"}
+            return self.generate(prompt, data)
+        self.model.side_effect = model
+        answer = self.ask("所以我主要提升了什么")
+        self.assertEqual([s["upload_position"] for s in answer["sources"]], [2, 3, 1])
+        self.assertIn("验证与取舍", answer["answer"])
+        for ref in answer["sources"]:
+            part = answer["answer"].split("\n\n")[ref["claim_index"]]
+            self.assertIn(ref["quote"], part)
+        self.assertIn("本机实测", self.ask("第一份讲了什么")["answer"])
+
+    def test_current_rules_take_precedence_over_a_shared_keyword_in_background(self):
+        record_upload([self.doc("历史.md", "旧版会显示同名文件的问题。"),
+                       self.doc("现状.md", "重名文件按版本分别保留。")])
+        self.ask("刚才传了什么")
+        query = self.ask("重名怎么办？")
+        self.assertIn("按版本分别保留", query["answer"])
+        self.assertNotIn("旧版", query["answer"])
+        self.assertEqual([s["upload_position"] for s in query["sources"] if s.get("quote")], [2])
+        self.assertIn("旧版", self.ask("以前重名怎么办？")["answer"])
+
+    def test_broad_followup_samples_the_end_of_a_long_document(self):
+        body = "改进了用户体验。" * 1700 + "结尾这个月完成了验收。"
+        record_upload([self.doc("月报.md", body)])
+        self.ask("我刚才上传什么？")
+        self.ask("我主要改进了什么？")
+        windows = self.model.call_args.args[1]["材料"]
+        self.assertIn("完成了验收。", windows[-1])
+        self.assertLessEqual(sum(map(len, windows)), 4300)
+
+    def test_shared_issue_keeps_both_contexts_then_narrows_the_object(self):
+        record_upload([self.doc("资料管理.md", "导入文件时先检查路径，重名默认保留。"),
+                       self.doc("历史.md", "对话同名时，侧栏显示项目名。")])
+        self.ask("刚才传了什么")
+        generic = self.ask("这里提到的重名会怎么样？")
+        self.assertIn("默认保留", generic["answer"])
+        self.assertIn("显示项目名", generic["answer"])
+        files = self.ask("那如果是文件呢？")
+        self.assertEqual([s["upload_position"] for s in files["sources"] if s.get("quote")], [1])
+        self.assertNotIn("显示项目名", files["answer"])
+        chats = self.ask("那如果是对话呢？")
+        self.assertEqual([s["upload_position"] for s in chats["sources"] if s.get("quote")], [2])
+        self.assertNotIn("默认保留", chats["answer"])
+        self.assertEqual(len(self.ask("所以我主要提升了什么")["sources"]), 2)
+        self.assertIsNone(recent_uploads.route("换个话题，文件重名是怎么回事", "chat"))
+
+    def test_pivot_reuses_only_a_verified_topic_and_stays_in_the_batch(self):
+        record_upload([self.doc("月报.md", "甲区预算为900元。乙区预算待定。")])
+        self.ask("我刚才上传了什么")
+        self.ask("这份资料中甲区预算是多少？")
+        record_upload([self.doc("其他.md", "这是另一个部门。")])
+        q = recent_uploads.route("那如果是乙区呢", "chat")
+        self.assertIn("乙区", q.question)
+        self.assertIn("预算", q.question)
+        self.assertNotIn("甲区", q.question)
+        self.assertNotIn("900", q.question)
+        self.assertEqual(self.ask("那如果是乙区呢")["sources"][0]["source"], "月报.md")
+
+    def test_previous_possibility_does_not_invalidate_an_explicit_replacement(self):
+        current = "现在会提前显示处理结果，重名默认保留。"
+        text = "旧版本的文件可能被替换。" + current
+        windows = [reading.Passage(0, text)]
+        def check(answer, quote=text):
+            raw = {"items": [{"quote": quote, "answer": answer}]}
+            return reading._upload_items(raw, windows, "", True)
+        result = check("重名默认保留。")
+        self.assertEqual(result[0]["quote"], current)
+        self.assertEqual(result[0]["offset"], text.index(current))
+        self.assertFalse(check("重名文件被替换。"))
+        self.assertFalse(check("现在会提前显示处理结果。", "伪造的可能性。" + current))
+        pending = "以前可能改版。现在还在考虑是否保留同名文件。"
+        self.assertFalse(reading._upload_items({"items": [{"quote": pending, "answer": "现在保留同名文件。"}]},
+                                               [reading.Passage(0, pending)], "", False))
+
+    def test_no_conclusion_cannot_turn_into_a_negative_result(self):
+        quote = "数据接近，不能声称显著加快了处理。"
+        self.assertFalse(reading.supported_summary("数据接近，处理没有明显加快。", quote))
+        self.assertTrue(reading.supported_summary("数据接近，不能声称显著加快。", quote))
+
+    def test_user_facing_outcome_can_answer_a_conditional_followup(self):
+        outcome = "文档已更新，原有选择已过期。请刷新列表。"
+        raw = json.dumps({"error": outcome, "status": "changed"}, ensure_ascii=False)
+        text = "删除时先核对版本。示例响应如下。\n" + raw
+        record_upload([self.doc("操作指南.md", text)])
+        self.ask("我刚传了什么")
+        self.model.side_effect = [
+            {"items": [{"answer": "新版会返回changed。", "quote": "删除时先核对版本。"}]},
+            {"items": [{"answer": "原有选择已过期，需要刷新列表。", "quote": outcome}]},
+        ]
+        result = self.ask("第1份里，如果删之前文件被别人改了呢？")
+        self.assertEqual(result["sources"][0]["quote"], outcome)
+        self.assertIn("刷新列表", result["answer"])
+        self.assertNotIn("changed", result["answer"])
+        self.assertIn([outcome], self.model.call_args.args[1].values())
+        self.assertEqual(reading._outcomes("如果密码忘了怎么办？", [reading.Passage(0, text)]), [])
+
+    def test_polarity_retry_only_sees_the_literal_message_and_cannot_switch_results(self):
+        msg = "文件已更新，已保留新版。请刷新列表后再选。"
+        text = json.dumps({"error": msg}, ensure_ascii=False) + "\n另外一个操作保留原版。"
+        record_upload([self.doc("说明.md", text)])
+        self.ask("我刚才上传了什么")
+        bad = {"items": [{"quote": msg, "answer": "不能直接删除，已保留新版。"}]}
+        self.model.side_effect = [bad, {"answer": "已保留新版，请刷新列表后再选。"}]
+        reply = self.ask("第1个，版本变了还能直接删吗？")
+        self.assertEqual(self.model.call_args.args[1], {"材料": [msg]})
+        self.assertIn("已保留新版", reply["answer"])
+        self.assertNotIn("不能直接删除", reply["answer"])
+        self.model.side_effect = [bad, {"quote": "另外一个操作保留原版。", "answer": "另外一个操作保留原版。"}]
+        reply = self.ask("第1个，版本变了还能直接删吗？")
+        self.assertNotIn("保留原版", reply["answer"])
+        self.assertFalse(reply["sources"][0].get("quote"))
+
+    def test_ordinal_yes_no_question_is_not_a_request_for_a_summary(self):
+        self.make_batch()
+        self.ask("我刚才传了什么")
+        for prompt in ["第2个，版本变了还能直接删吗？", "第二份，能不能重试", "第2篇允许修改吗"]:
+            request = recent_uploads.route(prompt, "chat")
+            self.assertEqual((request.task, request.positions), ("question", (2,)))
+        self.assertEqual(recent_uploads.route("第2个呢", "chat").task, "summary")
+        self.assertEqual(recent_uploads.route("总结第2个可以吗", "chat").task, "summary")
+
+    def test_outage_preview_skips_headings_and_metadata(self):
+        record_upload([self.doc("日志.md", "# 测试记录的标题\n- 日期 2026 年\n- 标签 验证与数据\n这是有实际内容的一句话。")])
+        self.device.return_value = False
+        result = self.ask(QUESTION)
+        self.assertEqual(result["sources"][0]["quote"], "这是有实际内容的一句话。")
+        self.model.assert_not_called()
+
+    def test_cancelled_batch_submits_no_subsequent_files_or_digest(self):
+        from threading import Event
+        self.make_batch()
+        request = recent_uploads.route(QUESTION, "stopped")
+        stop = Event()
+        def progress(done, total):
+            if done == 1:
+                stop.set()
+        response = recent_uploads.answer(request, progress=progress, cancelled=stop)
+        self.assertFalse(response.sources)
+        self.assertEqual(self.model.call_count, 1)
+        self.assertIn("已停止", response.text)
+
+    def test_offline_read_does_not_send_a_digest_or_filenames_even_for_a_large_batch(self):
+        self.make_batch()
+        self.device.return_value = False
+        result = self.ask("在本地概括这批刚上传的东西，不要外发", allow_remote_upload=True)
+        self.assertIn("只在本地", result["answer"])
+        self.assertEqual(len(result["sources"]), 5)
+        self.model.assert_not_called()
+
+    def test_one_sentence_and_recommendation_cite_only_what_is_shown(self):
+        self.make_batch()
+        self.ask("我刚上传了什么")
+        brief = self.ask("这批用一句话概括")
+        self.assertEqual(brief["answer"].count("。"), 1)
+        self.assertNotIn("本次文件", brief["answer"])
+        self.assertEqual(len(brief["sources"]), 5)
+        pick = self.ask("如果是去面试，最值得讲的是什么？")
+        self.assertEqual(pick["routing"], "upload_question")
+        chosen, = [s for s in pick["sources"] if s["content"]]
+        self.assertIn(chosen["quote"], pick["answer"])
+        self.model.reset_mock()
+        shorter = self.ask("那用一句话讲呢？")
+        self.assertIn(chosen["quote"], shorter["answer"])
+        self.assertEqual({s["document_id"] for s in shorter["sources"]}, {chosen["document_id"]})
+        self.model.assert_called_once()
+        self.assertEqual(len(self.ask("这批全部一起讲讲")["sources"]), 5)
+
+    def test_count_correction_does_not_repeat_a_wrong_guess(self):
+        self.make_batch()
+        self.ask("刚才上传了哪些？")
+        for question in ["就这六份吗", "总共6份吗？", "只有五个吗？"]:
+            result = self.ask(question)
+            self.assertEqual(result["routing"], "upload_count")
+            self.assertEqual(result["answer"], "这次上传一共 5 份。")
+        self.model.assert_not_called()
 
     def test_explicit_name_or_ambiguous_basename(self):
         record_upload([self.doc(), self.doc("乙/纪要.md", "负责人是林北。")])
@@ -264,7 +691,10 @@ class UploadChatTest(unittest.TestCase):
         record_upload([first, second])
         answer = self.ask(QUESTION)
         self.assertEqual([s["document_id"] for s in answer["sources"]], [first["document_id"], second["document_id"]])
-        first_payload, second_payload = [str(call.args[1]) for call in self.model.call_args_list]
+        first_payload, second_payload, combined = [str(call.args[1]) for call in self.model.call_args_list]
+        self.assertNotIn("采购时间", combined)
+        self.assertNotIn("材料", combined)
+        self.assertIn("要点", combined)
         self.assertNotIn("小陈", first_payload)
         self.assertNotIn("小刘", second_payload)
         self.assertIn("小陈", answer["answer"])
