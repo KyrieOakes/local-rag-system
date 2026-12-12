@@ -8,10 +8,12 @@ MessageDetail  — single message within a conversation.
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from app.schemas.clarification import Clarification
 
 
 class MessageDetail(BaseModel):
+    clarification: Clarification | None = Field(default=None, exclude_if=lambda value: value is None)
     role: str  # "user" | "assistant"
     content: str
     sources: list | None = None

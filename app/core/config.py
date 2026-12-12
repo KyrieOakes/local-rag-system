@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     chunk_overlap: int = Field(default=120, ge=0)
     top_k: int = Field(default=5, ge=1, le=100)
     memory_recovery_enabled: bool = True
+    adaptive_clarification_enabled: bool = False
 
     # ── Rerank 配置 ──
     reranker_type: Literal["none", "cross_encoder", "hybrid"] = "none"

@@ -10,7 +10,7 @@ RAG 查询的请求/响应 Pydantic 模型。
 
 from pydantic import BaseModel, Field
 
-from app.schemas.clarification import RecoveryResult
+from app.schemas.clarification import RecoveryResult, Clarification, Feedback
 
 
 class Message(BaseModel):
@@ -36,10 +36,15 @@ class QueryRequest(BaseModel):
         max_length=100,
         description="Recent conversation messages used only for reconciliation",
     )
+    feedback: Feedback | None = None
     force_rag: bool = Field(False, description="Force RAG retrieval regardless of routing decision")
 
 
 class SourceChunk(BaseModel):
+    utterance: int | None = Field(default=None, exclude_if=lambda value: value is None)
+    group_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    evidence_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    quote: str | None = Field(default=None, exclude_if=lambda value: value is None)
     content: str
     source: str | None = None
     file_name: str | None = None
@@ -56,4 +61,6 @@ class QueryResponse(BaseModel):
     conversation_id: str
     routing: str  # "rag" | "direct" | "greeting"
     conversation_persisted: bool = True
+    clarification: Clarification | None = Field(default=None, exclude_if=lambda value: value is None)
+    action: str | None = Field(default=None, exclude_if=lambda value: value is None)
     recovery: RecoveryResult | None = Field(default=None, exclude_if=lambda value: value is None)

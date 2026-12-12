@@ -21,6 +21,8 @@ import time
 from pathlib import Path
 
 from app.core.config import settings
+from app.rag import clarification_store
+from app.schemas.clarification import RecoveryTask
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +168,7 @@ class ConversationStore:
                     ON messages(conversation_id, id)
                     """
                 )
+                clarification_store.initialize(conn)
                 conn.commit()
                 self._initialized = True
             finally:
@@ -204,6 +207,12 @@ class ConversationStore:
             """).fetchall()
             return [dict(r) for r in rows]
 
+    def pending_task(self, conversation_id: str) -> RecoveryTask | None:
+        if not self._initialized:
+            self._init_db()
+        with self._get_conn() as conn:
+            return clarification_store.current(conn, conversation_id)[1]
+
     def get_conversation(self, conversation_id: str) -> dict | None:
         """Return a conversation with all its messages, or None if not found."""
         if not self._initialized:
@@ -221,9 +230,14 @@ class ConversationStore:
                 (conversation_id,),
             ).fetchall()
 
+            assistant_id, task = clarification_store.current(conn, conversation_id)
             result = dict(conv)
             result["messages"] = [
                 {
+                    **({"clarification": task.pending.model_dump()} if (
+                        task and assistant_id == m["id"] and task.collection == settings.qdrant_collection
+                        and settings.adaptive_clarification_enabled and settings.memory_recovery_enabled
+                    ) else {}),
                     "role": m["role"],
                     "content": m["content"],
                     "sources": json.loads(m["sources"]) if m["sources"] else None,
@@ -609,6 +623,7 @@ class ConversationStore:
         sources: list | None = None,
         routing: str | None = None,
         turn_id: str | None = None,
+        task: RecoveryTask | None = None,
     ) -> bool:
         """
         Save a complete Q&A exchange (user message + assistant reply).
@@ -641,6 +656,8 @@ class ConversationStore:
                             (conversation_id, turn_id),
                         ).fetchone()[0]
                         if existing_count >= 2:
+                            if task:
+                                raise clarification_store.StaleChoice()
                             assistant_id = conn.execute(
                                 """
                                 SELECT id FROM messages
@@ -730,6 +747,7 @@ class ConversationStore:
                         raise sqlite3.IntegrityError(
                             "assistant message ID was not created"
                         )
+                    clarification_store.transition(conn, conversation_id, assistant_message_id, task, now)
                     self._upsert_memory_job(
                         conn,
                         conversation_id,
@@ -745,6 +763,8 @@ class ConversationStore:
                     raise
                 finally:
                     conn.close()
+        except clarification_store.StaleChoice:
+            raise
         except Exception as exc:
             logger.warning("Failed to save exchange for %s: %s", conversation_id, exc)
             return False

@@ -18,6 +18,7 @@ from app.core.background_tasks import shutdown_background_tasks
 from app.core.config import settings
 from app.schemas.rag import QueryRequest, QueryResponse
 from app.services.rag_service import query_rag, query_rag_stream
+from app.rag.clarification_store import StaleChoice
 from app.rag.context_manager import ContextWindowExceededError
 
 
@@ -43,9 +44,12 @@ def rag_query(payload: QueryRequest, request: Request):
             conversation_id=payload.conversation_id,
             history=payload.history,
             force_rag=payload.force_rag,
+            feedback=payload.feedback,
             turn_id=getattr(request.state, "request_id", None),
         )
 
+    except StaleChoice as error:
+        raise HTTPException(status_code=409, detail=str(error))
     except ContextWindowExceededError as error:
         raise HTTPException(status_code=413, detail=str(error))
     except Exception:
@@ -79,6 +83,7 @@ async def rag_query_stream(payload: QueryRequest, request: Request):
                 conversation_id=payload.conversation_id,
                 history=payload.history,
                 force_rag=payload.force_rag,
+                feedback=payload.feedback,
                 turn_id=getattr(request.state, "request_id", None),
             ),
             media_type="text/event-stream",

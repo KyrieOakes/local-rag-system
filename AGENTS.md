@@ -142,6 +142,8 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 
 - Phase 3 engine: app/rag/recovery_pipeline.resolve bounds a task to two clarifications and one additional search. evidence_evaluator validates model-selected literal spans in the budgeted prompt. clarification.ask builds options from verified quotes only.
 
+- Phase 4: ADAPTIVE_CLARIFICATION_ENABLED defaults off and requires MEMORY_RECOVERY_ENABLED. Both query endpoints accept optional feedback (session_id, revision, option_id). app/rag/feedback.py resolves pending choices before routing. app/rag/clarification_store.py checks revisions and stores the task atomically with the exchange. Stale choices produce 409 or an SSE error. Conversation detail restores the current pending clarification. Only quoted answers get final sources. Explicit comparisons stay on standard RAG.
+
 ### Infrastructure and tests
 
 - Qdrant is pinned to `qdrant/qdrant:v1.18.2` in Compose. Hybrid rollout must use a new collection with `RETRIEVAL_INDEX_SCHEMA=hybrid`; do not point that schema at the legacy unnamed-vector collection.
@@ -149,7 +151,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 238 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 246 Python unittest cases plus 10 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

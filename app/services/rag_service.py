@@ -29,7 +29,10 @@ from app.core.background_tasks import submit_background_task
 from app.core.config import settings
 from app.core.inference_coordinator import inference_coordinator
 from app.rag.candidate_aggregator import MIN_RECOVERY_WIDTH, aggregate_candidates
-from app.schemas.clarification import RecoveryQuery
+from app.schemas.clarification import Feedback, RecoveryQuery, RecoveryTask
+from app.rag.clarification_store import StaleChoice
+from app.rag.feedback import enabled, resume, verify_versions
+from app.rag.recovery_pipeline import resolve
 from app.rag.chain import generate_answer, generate_answer_stream
 from app.rag.context_manager import (
     ContextWindowExceededError,
@@ -247,6 +250,57 @@ def _iter_text_chunks(
         yield text[start:start + chunk_chars]
 
 
+def _recover(processed, top_k):
+    if "outcome" in processed:
+        return processed["outcome"]
+    task = processed.get("task") or RecoveryTask(
+        session_id=uuid.uuid4().hex, collection=settings.qdrant_collection,
+        query=processed["recovery"],
+    )
+    plan = retrieval_plan(processed, top_k)
+
+    def search(text, state):
+        hits = retrieve_relevant_documents(
+            question=text, top_k=plan.width, group_id=state.selected_group,
+            excluded_groups=tuple(state.excluded_groups),
+        )
+        if plan.should_rerank(len(hits)):
+            try:
+                hits = _rerank_results(text, hits, len(hits), True)
+            except Exception:
+                logger.exception("Recovery rerank failed, using retrieval order")
+        return aggregate_candidates(hits, state.query)
+
+    task.status = "SEARCHING"
+    initial = search(processed.get("rewritten_query") or task.query.original_query, task)
+    return resolve(task, initial, search)
+
+
+def _commit_recovery(outcome, cid, turn_id, question):
+    task = outcome.task
+    refs = [c.evidence for c in outcome.citations]
+    if task.pending:
+        refs += [o.evidence for o in task.pending.options]
+    verify_versions(task.collection, refs)
+    sources = [
+        SourceChunk(content=c.evidence.content, source=c.evidence.source,
+                    group_id=c.group_id, evidence_id=c.evidence.evidence_id,
+                    quote=c.quote, utterance=c.evidence.utterance, page=c.evidence.page,
+                    chunk_index=c.evidence.chunk_index)
+        for c in outcome.citations
+    ]
+    saved = get_conversation_store().save_exchange(
+        conversation_id=cid, user_message=question, assistant_message=outcome.answer,
+        sources=[s.model_dump() for s in sources], routing="rag", turn_id=turn_id, task=task,
+    )
+    if not saved:
+        raise RuntimeError("Recovery exchange was not persisted")
+    notify_memory_worker()
+    return QueryResponse(question=question, answer=outcome.answer, sources=sources,
+                         conversation_id=cid, routing="rag", recovery=outcome.result,
+                         clarification=task.pending, action=outcome.actions[-1])
+
+
 def query_rag(
     question: str,
     top_k: int = 5,
@@ -254,6 +308,7 @@ def query_rag(
     history: list | None = None,
     force_rag: bool = False,
     turn_id: str | None = None,
+    feedback: Feedback | None = None,
 ) -> QueryResponse:
     """用户正在进行实时 RAG 查询的时候，让后台 Memory 工作暂时不要抢推理资源"""
     with inference_coordinator.interactive():
@@ -263,6 +318,7 @@ def query_rag(
             conversation_id=conversation_id,
             history=history,
             force_rag=force_rag,
+            feedback=feedback,
             turn_id=turn_id,
         )
 
@@ -274,6 +330,7 @@ def _query_rag_impl(
     history: list | None = None,
     force_rag: bool = False,
     turn_id: str | None = None,
+    feedback: Feedback | None = None,
 ) -> QueryResponse:
     total_start = time.perf_counter()
     stage_timings: dict[str, float] = {}
@@ -293,7 +350,7 @@ def _query_rag_impl(
     # STEP 2 — Query processing + RAG routing gate
     step2_start = time.perf_counter()
     logger.info("[RAG][STEP 2] Query processing + routing 开始")
-    processed = process_query(
+    processed = resume(conversation_id, question, feedback) or process_query(
         question,
         history=routing_memory.messages,
         conversation_summary=routing_memory.summary,
@@ -349,6 +406,9 @@ def _query_rag_impl(
             stage_timings=stage_timings,
         )
         return response
+
+    if enabled() and processed.get("recovery"):
+        return _commit_recovery(_recover(processed, top_k), conversation_id, turn_id, question)
 
     # RAG path — full pipeline
     retrieval_query = processed["rewritten_query"] or question
@@ -473,6 +533,7 @@ async def query_rag_stream(
     history: list | None = None,
     force_rag: bool = False,
     turn_id: str | None = None,
+    feedback: Feedback | None = None,
 ):
     """Stream one interactive query while background memory work stays idle."""
     with inference_coordinator.interactive():
@@ -482,6 +543,7 @@ async def query_rag_stream(
             conversation_id=conversation_id,
             history=history,
             force_rag=force_rag,
+            feedback=feedback,
             turn_id=turn_id,
         ):
             yield event
@@ -494,6 +556,7 @@ async def _query_rag_stream_impl(
     history: list | None = None,
     force_rag: bool = False,
     turn_id: str | None = None,
+    feedback: Feedback | None = None,
 ):
     """Async generator that yields SSE-formatted events for streaming RAG responses."""
     total_start = time.perf_counter()
@@ -584,7 +647,10 @@ async def _query_rag_stream_impl(
     )
     routing_start = time.perf_counter()
     try:
-        processed = await asyncio.to_thread(
+        resumed = None
+        if enabled() or feedback:
+            resumed = await asyncio.to_thread(resume, conversation_id, question, feedback)
+        processed = resumed or await asyncio.to_thread(
             process_query,
             question,
             history=routing_memory.messages,
@@ -598,6 +664,9 @@ async def _query_rag_stream_impl(
             conversation_id,
         )
         raise
+    except StaleChoice as exc:
+        yield _sse_event("error", dict(message=str(exc), phase="clarification"))
+        return
     except Exception as exc:
         logger.exception("SSE routing failed conversation=%s", conversation_id)
         yield _stream_error("routing", conversation_id)
@@ -638,6 +707,32 @@ async def _query_rag_stream_impl(
 
     # Yield routing event
     yield _sse_event("routing", {"routing": routing, "conversation_id": conversation_id})
+
+    if enabled() and processed.get("recovery"):
+        yield _status_event("retrieval", "running", "正在核对候选原文…")
+        try:
+            outcome = await asyncio.to_thread(_recover, processed, top_k)
+            yield _status_event("retrieval", "completed", "原文核对完成")
+            for part in _iter_text_chunks(outcome.answer):
+                yield _sse_event("token", part)
+                await asyncio.sleep(0)
+            response = await asyncio.to_thread(
+                _commit_recovery, outcome, conversation_id, turn_id, question,
+            )
+        except StaleChoice as exc:
+            yield _sse_event("error", dict(message=str(exc), phase="clarification"))
+            return
+        except Exception:
+            logger.exception("Recovery failed")
+            yield _sse_event("error", dict(message="本轮未完成，请重试。", phase="clarification"))
+            return
+        yield _sse_event("recovery", response.recovery.model_dump())
+        if response.clarification:
+            yield _sse_event("clarification", response.clarification.model_dump())
+        yield _sse_event("sources", [s.model_dump() for s in response.sources])
+        yield _sse_event("done", dict(elapsed_ms=round(1000*(time.perf_counter()-total_start)),
+                                      conversation_persisted=True, action=response.action))
+        return
 
     # Non-RAG path — stream direct answer in small, whitespace-preserving chunks
     if not needs_rag:

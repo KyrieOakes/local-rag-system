@@ -139,6 +139,7 @@ def retrieve_relevant_documents(
     top_k: int = 5,
     *,
     group_id: str | None = None,
+    excluded_groups: tuple[str, ...] = (),
     mode: str | None = None,
     hybrid_fusion: str | None = None,
     hybrid_prefetch_top_n: int | None = None,
@@ -160,6 +161,12 @@ def retrieve_relevant_documents(
         scope = models.Filter(must=[
             models.FieldCondition(key="metadata.group_id", match=models.MatchValue(value=group_id))
         ])
+
+    if excluded_groups:
+        scope = scope or models.Filter()
+        scope.must_not = [models.FieldCondition(
+            key="metadata.group_id", match=models.MatchAny(any=list(excluded_groups))
+        )]
 
     def fetch(limit: int):
         if effective_mode == "dense":
@@ -189,6 +196,8 @@ def retrieve_relevant_documents(
         for doc, score in candidates:
             meta = doc.metadata
             if group_id is not None and meta.get("group_id") != group_id:
+                continue
+            if meta.get("group_id") in excluded_groups:
                 continue
             version = meta.get("version_id")
             if version and versions.get(meta.get("document_id")) != version:
