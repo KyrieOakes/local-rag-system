@@ -20,3 +20,6 @@ qdrant_storage
 data
 logs/history
 evaluation/results
+
+# Personal notes (local only)
+校招准备.md
