@@ -67,3 +67,6 @@ logs/history/
 
 # Separate chatbot histories for local demonstrations
 /data/*_demo.db*
+
+# Personal notes (local only)
+/校招准备.md

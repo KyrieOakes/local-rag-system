@@ -582,7 +582,6 @@ docs/                    架构与 API 说明
 logs/                    DevLog、项目进度、查询轨迹
 ingest.py                目录摄取 CLI
 docker-compose.yml       Qdrant；full profile 含前后端
-校招准备.md               面试复习与口述材料
 ```
 
 ## 已知限制与下一步
