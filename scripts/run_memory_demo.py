@@ -1,4 +1,4 @@
-"""Start a loopback-only local chat demo using existing indexes and local model services."""
+"""Start the loopback-only chat UI with the configured model provider."""
 import argparse
 import json
 import os
@@ -14,6 +14,12 @@ from urllib.request import urlopen
 
 FRONTEND_URL = "http://127.0.0.1:5173/"
 READY = "http://127.0.0.1:8001/health/ready"
+
+
+def service_names():
+    from app.core.config import settings
+    name = "云端-" + settings.cloud_llm_model if settings.llm_provider == "cloud" else "本地模型"
+    return (("llm", name), ("embedding", "LM Studio"), ("qdrant", "Qdrant"))
 
 
 def listening(port):
@@ -37,7 +43,7 @@ def running_app(frontend=FRONTEND_URL, ready=READY):
             response = exc
         with response:
             dependencies = json.load(response)["dependencies"]
-        for name, label in (("llm", "Splash"), ("embedding", "LM Studio"), ("qdrant", "Qdrant")):
+        for name, label in service_names():
             if dependencies[name]["status"] != "ok":
                 print(f"提示：请检查 {label} 服务，启动后可直接重试提问。", flush=True)
         return True
@@ -55,11 +61,13 @@ def start_dependencies():
     """Wake up the user's local apps, without changing models or creating containers."""
     from app.core.config import settings
 
-    for endpoint, port, app in (
-        (settings.llm_base_url, 8000, "Splash"),
+    local_services = [
         (settings.embedding_base_url, 1234, "LM Studio"),
         (settings.qdrant_url, 6333, "Docker"),
-    ):
+    ]
+    if settings.llm_provider == "local":
+        local_services.insert(0, (settings.llm_base_url, 8000, "Splash"))
+    for endpoint, port, app in local_services:
         address = urlsplit(endpoint)
         if address.hostname not in {"127.0.0.1", "localhost"} or address.port != port:
             continue
@@ -99,10 +107,9 @@ def main():
     if not vite.is_file() or not shutil.which("node"):
         parser.error("需要 Node 和前端依赖。请在 frontend 目录运行 npm ci。")
     if args.check:
-        os.environ["LLM_PROVIDER"] = "local"
         from app.api.health import readiness_check
         status = json.loads(readiness_check().body)
-        for key, name in (("llm", "Splash"), ("embedding", "LM Studio"), ("qdrant", "Qdrant")):
+        for key, name in service_names():
             print(name, "正常" if status["dependencies"][key]["status"] == "ok" else "未就绪")
         return 0 if status["status"] == "ready" else 1
 
@@ -118,12 +125,14 @@ def main():
     collection = "memory_eval_zh_dev_v1" if args.projects else "memory_zh_v1"
     if args.workspace:
         collection = "workspace_zh_v2"
-    env = dict(os.environ, QDRANT_COLLECTION=collection, LLM_PROVIDER="local",
+    from app.core.config import settings
+    env = dict(os.environ, QDRANT_COLLECTION=collection, LLM_PROVIDER=settings.llm_provider,
                MEMORY_RECOVERY_ENABLED="true", ADAPTIVE_CLARIFICATION_ENABLED="true",
                RETRIEVAL_INDEX_SCHEMA="hybrid", RETRIEVAL_MODE="hybrid",
                EVIDENCE_OUTPUT_TOKENS=os.getenv("EVIDENCE_OUTPUT_TOKENS", "1536"),
                CONVERSATION_DB_PATH=f"data/{collection}_demo.db")
     (root / "data").mkdir(exist_ok=True)
+    print("回答模型", service_names()[0][1], flush=True)
     print(f"当前集合 {collection}，演示会话保存在 {env['CONVERSATION_DB_PATH']}", flush=True)
     if args.workspace:
         env["CORS_ORIGINS"] = json.dumps([ui, f"http://localhost:{ui_port}"])

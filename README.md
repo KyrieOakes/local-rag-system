@@ -18,6 +18,8 @@
 
 在时间线点「准备简报」，选择会前简报、项目交接或项目周报。也可以在聊天输入框写「帮我准备青禾收银的项目交接」，点出现的建议入口。草稿能编辑、勾选、回看出处和导出 Markdown。草稿只在本页保留，刷新前请先导出。
 
+生成模型由 `.env` 的 `LLM_PROVIDER` 控制。选择 `cloud` 时，主动聊天会把问题、相关上下文和检索片段发送给配置的模型。自动推荐不会调用云端，旧会话的后台摘要默认关闭。如需启用，设置 `CLOUD_MEMORY_WORKER_ENABLED=true` 并保持摘要服务开启。
+
 ## 当前能力
 
 | 方向 | 已实现 | 关键边界 |
@@ -89,19 +91,19 @@ flowchart LR
 - 选择候选前可展开依据核对原句。继续补充线索或点选候选后，系统按当前会话缩小检索范围。
 - ⌘K 搜索对话标题，⌘⇧O 新建对话。Windows 和 Linux 用 Ctrl 代替 ⌘。
 - 侧栏底部显示回答模型。收起侧栏或使用手机时，模型名移到顶部。点击模型名可检查服务并选择外观。
-- 后端 `GET /rag/model` 返回当前配置。双击启动继续使用本地模型，当前 Splash 映射显示为「本地-Qwen4」。普通后端设为 `LLM_PROVIDER=cloud` 并重启后，界面显示「云端-」加 `CLOUD_LLM_MODEL` 原名。
+- 后端 `GET /rag/model` 返回当前配置。双击启动也会读取 .env 中的 LLM_PROVIDER。local 显示本地模型，cloud 显示「云端-」加 CLOUD_LLM_MODEL 原名。切换后请重启已在运行的后端。
 
 ### macOS 双击启动
 
 在 Finder 双击项目根目录的 [启动RAG.command](启动RAG.command)。启动器会激活 `localrag` 环境，启动 22 场中文会议模式，并在前后端可访问后打开浏览器。保留启动窗口，按 Ctrl+C 可结束本次启动的前后端。再次双击会打开已经运行的页面，不会切换现有服务的数据集。
 
-本机端口离线时会尝试唤起已安装的 Splash、LM Studio 和 Docker Desktop，以及已有的 `local-rag-qdrant` 容器。检查失败时，请确认 Splash 的聊天服务和 LM Studio 的嵌入服务已经打开。脚本不会下载模型、创建环境或重建索引。需要已有的 Conda 环境、Node、前端依赖和对应集合。
+本机端口离线时会尝试唤起已安装的 LM Studio 和 Docker Desktop，以及已有的 Qdrant 容器。只有 local 模式会尝试唤起 Splash。会议版需要已有索引。独立工作台会在首次启动时为示例文件建立单独的索引。
 
 从项目目录运行 `./启动RAG.command --check` 可只检查依赖。停止原服务后运行 `./启动RAG.command --projects` 可改用含模拟项目的开发集合。
 
 ### 本机演示
 
-在已有本地模型、Qdrant、前端依赖和索引的机器上，从项目根目录运行。保持 Splash、LM Studio 和 Qdrant 开启。两种模式任选一种。
+在已有嵌入服务、Qdrant、前端依赖和索引的机器上，从项目根目录运行。生成模型可选本地 Splash 或云端 DeepSeek。
 
 ```bash
 conda activate localrag

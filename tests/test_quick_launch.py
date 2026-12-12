@@ -50,6 +50,36 @@ class QuickLaunchTests(unittest.TestCase):
         self.assertIn("5174", web.args[0])
         self.assertEqual(web.kwargs["env"]["VITE_API_BASE_URL"], "http://127.0.0.1:8002")
 
+    def test_cloud_launch_skips_splash_and_preserves_provider(self):
+        from app.core.config import settings
+        with patch.object(settings, "llm_provider", "cloud"), patch.object(
+            launcher, "listening", return_value=True
+        ) as listening, patch.object(launcher.subprocess, "Popen") as spawn, patch(
+            "sys.argv", ["demo"]
+        ), patch.object(launcher.Path, "is_file", return_value=True), patch.object(
+            launcher.shutil, "which", return_value="/bin/node"
+        ):
+            launcher.start_dependencies()
+            self.assertNotIn(8000, [c.args[0] for c in listening.call_args_list])
+            spawn.return_value.poll.return_value = 0
+            spawn.return_value.returncode = 0
+            self.assertEqual(launcher.main(), 0)
+            self.assertEqual(spawn.call_args_list[0].kwargs["env"]["LLM_PROVIDER"], "cloud")
+            self.assertIn(settings.cloud_llm_model, launcher.service_names()[0][1])
+
+    def test_old_chats_are_not_automatically_backfilled_to_cloud(self):
+        from app.rag import memory_worker as worker
+        from app.core.config import settings
+        with patch.multiple(settings, llm_provider="cloud", memory_worker_enabled=True,
+                            cloud_memory_worker_enabled=False), patch.object(
+            worker, "_worker", None
+        ), patch.object(worker, "ConversationMemoryWorker") as start:
+            worker.start_memory_worker()
+            start.assert_not_called()
+            with patch.object(settings, "cloud_memory_worker_enabled", True):
+                worker.start_memory_worker()
+                start.return_value.start.assert_called_once()
+
     def test_running_dependencies_left_alone(self):
         with patch.object(launcher, "listening", return_value=True), patch.object(
             launcher.subprocess, "run"
