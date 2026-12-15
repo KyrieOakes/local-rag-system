@@ -65,8 +65,19 @@ RERANKER_MODEL=BAAI/bge-reranker-base
 RERANKER_CANDIDATE_TOP_N=20
 RERANKER_FINAL_TOP_K=5
 RERANKER_DEVICE=cpu
+RERANKER_LOCAL_FILES_ONLY=true
 RERANKER_TRUST_REMOTE_CODE=false
 ```
+
+启用 `cross_encoder` 后，默认只读 `RERANKER_MODEL` 指定的本地目录或 Hugging Face 缓存。首次精排加载模型时不联网检查 `modules.json`。缓存缺失或不完整导致加载失败时，服务记录警告，按首轮分数返回候选。已有完整缓存的用户只需重启后端。
+
+新机器可提前在运行后端的同一用户和环境下联网准备默认模型，也可将 `RERANKER_MODEL` 指向已备好的模型目录。
+
+```bash
+hf download BAAI/bge-reranker-base --include '*.json' --include 'sentencepiece.bpe.model' --include 'model.safetensors'
+```
+
+若允许请求期间联网加载，设置 `RERANKER_LOCAL_FILES_ONLY=false` 并重启后端。此时即使已有权重，Hub 元数据检查也可能超时重试。`RERANKER_TRUST_REMOTE_CODE` 独立控制模型自定义代码的执行权限。评测脚本也复用同一精排器，比较结果前请核实日志中有精排完成记录。
 
 系统先召回 `candidate_top_n`，再保留 `final_top_k`。不要把“存在 Rerank 模块”表述为“线上指标一定提升”；应运行同一 golden dataset 的对照实验。
 

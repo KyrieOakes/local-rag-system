@@ -145,26 +145,21 @@ class CrossEncoderReranker(BaseReranker):
         if self._model is not None:
             return
 
+        start = time.perf_counter()
         logger.info(
-            "[RERANK] 加载 CrossEncoder 模型: %s (device=%s)",
-            self._model_name, self._device,
+            "[RERANK] 加载 CrossEncoder 模型: %s (device=%s, local_files_only=%s)",
+            self._model_name, self._device, settings.reranker_local_files_only,
         )
-        try:
-            from sentence_transformers import CrossEncoder
+        from sentence_transformers import CrossEncoder
 
-            self._model = CrossEncoder(
-                self._model_name,
-                device=self._device,
-                trust_remote_code=getattr(
-                    settings,
-                    "reranker_trust_remote_code",
-                    False,
-                ),
-            )
-            logger.info("[RERANK] 模型加载完成")
-        except Exception as exc:
-            logger.error("[RERANK] 模型加载失败: %s", exc)
-            raise
+        # 即使权重已缓存，默认加载也会向 Hub 查询可选文件（如 modules.json）。
+        self._model = CrossEncoder(
+            self._model_name,
+            device=self._device,
+            local_files_only=settings.reranker_local_files_only,
+            trust_remote_code=settings.reranker_trust_remote_code,
+        )
+        logger.info("[RERANK] 模型加载完成，耗时 %.3fs", time.perf_counter() - start)
 
     def rerank(
         self,
@@ -198,9 +193,10 @@ class CrossEncoderReranker(BaseReranker):
 
         try:
             self._load_model()
-        except Exception:
+        except Exception as exc:
             logger.warning(
-                "[RERANK] 模型加载失败，退回一阶检索结果"
+                "[RERANK] 模型加载失败，退回一阶检索结果 (model=%s, local_files_only=%s): %s",
+                self._model_name, settings.reranker_local_files_only, exc,
             )
             return _fallback_first_stage(candidates, top_k)
 

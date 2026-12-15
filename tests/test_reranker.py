@@ -1,12 +1,14 @@
 """Regression tests for explicit vector-score reranker inputs."""
 
+import os
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from langchain_core.documents import Document
 
+from app.core.config import Settings
 from app.rag.reranker import (
     CrossEncoderReranker,
     HybridFusionReranker,
@@ -146,20 +148,48 @@ class RerankerTest(unittest.TestCase):
         self.assertEqual([doc.metadata["name"] for doc, _ in result], ["high", "middle"])
         self.assertEqual([score for _, score in result], [0.9, 0.5])
 
-    def test_cross_encoder_remote_code_is_disabled_by_default(self):
-        captured = {}
+    def _mock_cross_encoder(self, **env):
+        encoder = Mock()
+        with patch.dict(os.environ, env, clear=True):
+            settings = Settings(_env_file=None)
+        self.enterContext(patch("app.rag.reranker.settings", settings))
+        module = SimpleNamespace(CrossEncoder=encoder)
+        self.enterContext(patch.dict(sys.modules, {"sentence_transformers": module}))
+        return encoder
 
-        class FakeCrossEncoder:
-            def __init__(self, model_name, **kwargs):
-                captured.update(kwargs)
+    def test_cross_encoder_loads_once_from_local_files_by_default(self):
+        encoder = self._mock_cross_encoder()
+        reranker = CrossEncoderReranker(model_name="test/model", device="mps")
+        reranker._load_model()
+        reranker._load_model()
 
-        fake_module = SimpleNamespace(CrossEncoder=FakeCrossEncoder)
-        reranker = CrossEncoderReranker()
+        encoder.assert_called_once_with(
+            "test/model", device="mps", local_files_only=True, trust_remote_code=False
+        )
 
-        with patch.dict(sys.modules, {"sentence_transformers": fake_module}):
-            reranker._load_model()
+    def test_cross_encoder_can_opt_in_to_download_without_trusting_remote_code(self):
+        encoder = self._mock_cross_encoder(RERANKER_LOCAL_FILES_ONLY="false")
+        CrossEncoderReranker()._load_model()
 
-        self.assertFalse(captured["trust_remote_code"])
+        self.assertFalse(encoder.call_args.kwargs["local_files_only"])
+        self.assertFalse(encoder.call_args.kwargs["trust_remote_code"])
+
+    def test_missing_cache_falls_back_without_retrying_online_for_recovery(self):
+        encoder = self._mock_cross_encoder()
+        encoder.side_effect = OSError("not cached")
+        candidates = [
+            RerankCandidate(Document(page_content="first"), 0.9),
+            RerankCandidate(Document(page_content="second"), 0.4),
+        ]
+        result = CrossEncoderReranker().rerank("query", candidates, top_k=2, rank_all=True)
+
+        encoder.assert_called_once()
+        self.assertTrue(encoder.call_args.kwargs["local_files_only"])
+        self.assertEqual(result, [(c.document, c.retrieval_score) for c in candidates])
+        for doc, score in result:
+            self.assertEqual(doc.metadata["retrieval_score"], score)
+            self.assertEqual(doc.metadata["vector_score"], score)
+            self.assertNotIn("rerank_score", doc.metadata)
 
     def test_invalid_top_k_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "top_k must be greater than 0"):

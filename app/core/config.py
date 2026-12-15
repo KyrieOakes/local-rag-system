@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     reranker_final_top_k: int = Field(default=5, ge=1, le=100)
     reranker_max_chars: int = Field(default=1500, ge=64)
     reranker_device: Literal["cpu", "mps", "cuda"] = "cpu"
+    reranker_local_files_only: bool = True
     reranker_trust_remote_code: bool = False
 
     # ── LLM 上下文窗口与会话记忆 ──
