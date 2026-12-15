@@ -10,7 +10,7 @@ function actions(task) {
 }
 
 function DocumentChoices({ task, choose, disabled }) {
-  const { remote } = useContext(ReadingContext);
+  const { remote, provider } = useContext(ReadingContext);
   const consent = useRef(null);
   return (
     <section className="clarify choose-docs" aria-label="确认文件范围">
@@ -33,7 +33,7 @@ function DocumentChoices({ task, choose, disabled }) {
         {remote && !task.local_only && !task.private_read && " 确认后，所选文件的原文片段会交给云端模型。"}
       </p>
       {remote && !task.local_only && task.private_read && <label className="field-disclosure">
-        <input ref={consent} key={task.revision} type="checkbox" disabled={disabled}/>
+        <input ref={consent} key={provider + task.revision} type="checkbox" disabled={disabled}/>
         <span>允许本次点选后将所选文件的相关原文交给云端模型</span>
       </label>}
     </section>

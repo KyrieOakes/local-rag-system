@@ -72,5 +72,18 @@ export function modelLabel(config) {
   if (!config?.model) return "";
   if (config.provider === "cloud") return "云端-" + config.model;
   if (config.provider !== "local") return "";
+  if (config.remote) return "远程-" + config.model;
   return "本地-" + (config.model === "local/UD-Q4_K_M" ? "Qwen4" : config.model);
+}
+
+export function modelOption(option) {
+  const local = option.provider === "local";
+  const detail = !option.remote ? "在本机生成回答" : local
+    ? "本地配置指向远程服务，问题和相关资料会外发"
+    : "会发送问题、相关历史和检索片段";
+  return {
+    value: option.provider, icon: option.remote ? "cloud" : "chip",
+    title: modelLabel(option) || (local ? "本地" : "云端"),
+    detail: option.issue || detail, disabled: !!option.issue,
+  };
 }

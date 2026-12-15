@@ -1,6 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clarificationPrompt, modelLabel, filterByText, documentTitle, recentHistory, historyGroups, historyContext, historyTitle, searchChats } from "../src/presentation.js";
+import { clarificationPrompt, modelLabel, modelOption, filterByText, documentTitle, recentHistory, historyGroups, historyContext, historyTitle, searchChats } from "../src/presentation.js";
+
+test("模型菜单按服务端配置禁用缺少密钥的选项，不把远程地址标成本机", () => {
+  const issue = "请设置 CLOUD_LLM_API_KEY";
+  const cloud = modelOption({ provider: "cloud", model: "sample", remote: true, issue });
+  assert.equal(cloud.disabled, true);
+  assert.equal(cloud.detail, issue);
+  const local = modelOption({ provider: "local", model: "local/UD-Q4_K_M", remote: false });
+  assert.equal(local.title, "本地-Qwen4");
+  assert.equal(local.value, "local");
+  assert.equal(local.disabled, false);
+  const remote = modelOption({ provider: "local", model: "gateway", remote: true });
+  assert.match(remote.title, /远程/);
+  assert.match(remote.detail, /外发/);
+});
 
 test("本地 Splash 使用 Qwen4 别名，云端显示实际名称", () => {
   assert.equal(modelLabel({ provider: "local", model: "local/UD-Q4_K_M" }), "本地-Qwen4");

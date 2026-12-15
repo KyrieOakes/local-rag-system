@@ -1,5 +1,6 @@
 // Rounded 24-point line icons. Size and color come from the control.
 const paths = {
+  cloud: "M6 19a5 5 0 0 1-.7-9.95 7 7 0 0 1 13.6 1.6A4.25 4.25 0 0 1 18 19Z",
   desk: "M3 6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3ZM3 10h18M11 10v11",
   folder: "M3 7a3 3 0 0 1 3-3h4l3 3h5a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3ZM3 10h18",
   timeline: "M6 7v10M4 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 19a2 2 0 1 0 4 0 2 2 0 1 0-4 0M12 5h8M12 10h5M12 19h8",

@@ -29,7 +29,7 @@ function Reply({ turn, onJump, retry }) {
 
 export default function ReadingAssistant({ doc, title, version, passage, clear, onJump, onChat,
   shown, onHide, onShow, ready }) {
-  const { remote, label } = useContext(ReadingContext);
+  const { remote, label, provider } = useContext(ReadingContext);
   const [input, setInput] = useState("");
   const [turns, setTurns] = useState([]);
   const [consent, setConsent] = useState(false);
@@ -48,10 +48,14 @@ export default function ReadingAssistant({ doc, title, version, passage, clear, 
   async function send(data) {
     if (pending || task.current || !ready) return;
     onShow();
+    if (!provider) {
+      setTurns(old => [...old.slice(-11), { input: data, error: "无法确认回答模型，请先检查服务。" }]);
+      return;
+    }
     if (confirm && !consent) return;
     const controller = new AbortController();
     task.current = controller;
-    const request = { ...data, allow_remote: !!(confirm && consent) };
+    const request = { ...data, provider, allow_remote: !!(confirm && consent) };
     setTurns(old => [...old.slice(-11), { input: request, pending: true }]);
     if (data.intent === "question" && data.question === input.trim()) setInput("");
     let update;

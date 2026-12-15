@@ -6,6 +6,8 @@ from uuid import UUID
 from fastapi import APIRouter, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.api.model import select_model
+from app.llm.providers import Provider
 from app.services.workspace.briefs import generate
 from app.services.workspace.ideas import suggest
 from app.services.workspace.library import MAX_SOURCES, catalogue, read_sources, validate
@@ -23,6 +25,7 @@ Key = Annotated[str, Field(pattern="^[a-f0-9]{24}$")]
 
 class IdeasRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    provider: Provider | None = None
     revision: Key
     groups: list[Key] = Field(min_length=1, max_length=3)
 
@@ -36,7 +39,8 @@ def overview(response: Response):
 @router.post("/ideas")
 def ideas(request: IdeasRequest, response: Response):
     private_response(response)
-    return suggest(request.revision, request.groups)
+    with select_model(request.provider):
+        return suggest(request.revision, request.groups)
 
 
 class DocumentRef(BaseModel):
@@ -70,6 +74,7 @@ def inspect_records(request: Selection, response: Response):
 
 
 class ReadRequest(DocumentRef):
+    provider: Provider | None = None
     intent: Literal["question", "explain", "summary"]
     question: str = Field(default="", max_length=420)
     selection: str = Field(default="", max_length=1600)
@@ -81,11 +86,13 @@ class ReadRequest(DocumentRef):
 @router.post("/read")
 def read_selection(request: ReadRequest, response: Response):
     private_response(response)
-    return assist(str(request.document_id), request.version_id,
-                  **request.model_dump(exclude={"document_id", "version_id"}))
+    with select_model(request.provider):
+        return assist(str(request.document_id), request.version_id,
+                      **request.model_dump(exclude={"document_id", "version_id", "provider"}))
 
 
 class BriefRequest(Selection):
+    provider: Provider | None = None
     revision: Key
     mode: Literal["meeting", "handover", "weekly"]
     choices: dict[Key, Key] = Field(default_factory=dict, max_length=120)
@@ -98,4 +105,5 @@ class BriefRequest(Selection):
 @router.post("/brief")
 def prepare_brief(request: BriefRequest, response: Response):
     private_response(response)
-    return generate(read_sources(request.versions), **request.model_dump(exclude={"documents"}))
+    with select_model(request.provider if request.use_ai else None):
+        return generate(read_sources(request.versions), **request.model_dump(exclude={"documents", "provider"}))

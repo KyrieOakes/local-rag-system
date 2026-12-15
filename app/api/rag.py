@@ -2,7 +2,7 @@
 RAG 查询 API 路由模块。
 
 提供以下端点：
-- GET /rag/model — 当前回答模型
+- GET /rag/model、GET /rag/models — 默认回答模型和可选项
 - POST /rag/query — 标准 RAG 查询，返回完整 JSON 响应
 - POST /rag/query/stream — SSE 流式 RAG 查询，逐 token 返回
 
@@ -11,12 +11,15 @@ RAG 查询 API 路由模块。
 
 import logging
 import time
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 
+from app.api.model import select_model
 from app.core.background_tasks import shutdown_background_tasks
 from app.core.config import settings
+from app.llm.providers import configured_model
 from app.schemas.rag import QueryRequest, QueryResponse
 from app.services.rag_service import query_rag, query_rag_stream
 from app.rag.clarification_store import StaleChoice
@@ -36,13 +39,34 @@ def shutdown_rag_background_tasks() -> None:
 @router.get("/model")
 def chat_model() -> dict[str, str]:
     """只返回当前回答模型的提供方和标识。"""
-    provider = settings.llm_provider
-    model = settings.cloud_llm_model if provider == "cloud" else settings.llm_model
-    return {"provider": provider, "model": model}
+    model = configured_model(settings.llm_provider)
+    return {"provider": model.provider, "model": model.model}
+
+
+@router.get("/models")
+def chat_models(response: Response):
+    """Describe configured options without probing endpoints or exposing credentials."""
+    response.headers["Cache-Control"] = "private, no-store"
+    options = []
+    for provider in ("local", "cloud"):
+        model = configured_model(provider)
+        options.append({"provider": provider, "model": model.model,
+                        "remote": not model.on_device, "issue": model.issue})
+    return {"default": settings.llm_provider, "options": options}
+
+
+async def chat_request(payload: QueryRequest):
+    # A request-scoped async dependency survives StreamingResponse iteration
+    # and propagates into both FastAPI's sync worker and asyncio.to_thread.
+    with select_model(payload.provider):
+        yield payload
+
+
+ChatRequest = Annotated[QueryRequest, Depends(chat_request, scope="request")]
 
 
 @router.post("/query", response_model=QueryResponse)
-def rag_query(payload: QueryRequest, request: Request):
+def rag_query(payload: ChatRequest, request: Request):
     try:
         step1_start = time.perf_counter()
         logger.info("[RAG][STEP 1] 用户输入接收开始")
@@ -73,7 +97,7 @@ def rag_query(payload: QueryRequest, request: Request):
 
 
 @router.post("/query/stream")
-async def rag_query_stream(payload: QueryRequest, request: Request):
+async def rag_query_stream(payload: ChatRequest, request: Request):
     """Stream RAG response via Server-Sent Events.
 
     Events emitted:

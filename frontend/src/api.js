@@ -2,7 +2,7 @@
  * 后端 API 通信层。
  *
  * 封装所有与 FastAPI 后端的 HTTP 请求：
- * - currentModel() — GET /rag/model，获取回答模型
+ * - chatModels() — GET /rag/models，获取回答模型选项和默认值
  * - evaluationReplay(key, signal) — GET /evaluation/replays/{key}，只读取已导出的逐题记录
  * - uploadDocument(file) — POST /documents/upload，上传单个文件
  * - uploadDocuments(entries) — 分批调用 POST /documents/upload-batch，上传文件及相对路径
@@ -43,8 +43,8 @@ export async function workspaceRequest(action, data, signal) {
   }
 }
 
-export async function currentModel() {
-  const res = await api.get('/rag/model', { timeout: 6000 });
+export async function chatModels(signal) {
+  const res = await api.get('/rag/models', { timeout: 6000, signal });
   return res.data;
 }
 
@@ -125,13 +125,17 @@ function uploadOptions(upload) {
   };
 }
 
-export async function queryRag({ question, conversationId, history, forceRag, feedback, upload }) {
-  const res = await api.post('/rag/query', {
-    question, feedback, ...uploadOptions(upload),
+function queryBody({ question, conversationId, history, forceRag, feedback, upload, provider }) {
+  return {
+    question, feedback, provider, ...uploadOptions(upload),
     conversation_id: conversationId || null,
     history: history || [],
     force_rag: forceRag || false,
-  });
+  };
+}
+
+export async function queryRag(params) {
+  const res = await api.post('/rag/query', queryBody(params));
   return res.data;
 }
 
@@ -194,28 +198,20 @@ export async function deleteConversation(conversationId) {
  * @param {function} callbacks.onDone - ({elapsed_ms, conversation_persisted}) => void
  * @param {function} callbacks.onError - ({message, phase}) => void
  */
-export async function queryRagStream(
-  { question, conversationId, history, forceRag, feedback, signal, upload },
-  callbacks
-) {
+export async function queryRagStream(params, callbacks) {
   const response = await fetch(`${API_BASE_URL}/rag/query/stream`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...authHeaders,
     },
-    body: JSON.stringify({
-      question, feedback, ...uploadOptions(upload),
-      conversation_id: conversationId || null,
-      history: history || [],
-      force_rag: forceRag || false,
-    }),
-    signal,
+    body: JSON.stringify(queryBody(params)),
+    signal: params.signal,
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    throw new Error(text || `HTTP ${response.status}`);
+    const { detail } = await response.json().catch(() => ({}));
+    throw new Error(typeof detail === "string" ? detail : `HTTP ${response.status}`);
   }
 
   if (!response.body) {
@@ -291,8 +287,9 @@ export async function queryRagStream(
 }
 
 // A 503 contains a useful per-service breakdown.
-export async function checkReadiness() {
+export async function checkReadiness(provider, signal) {
   const response = await api.get('/health/ready', {
+    params: { provider }, signal,
     timeout: 10000,
     validateStatus: status => status === 200 || status === 503,
   });

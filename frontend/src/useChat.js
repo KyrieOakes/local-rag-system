@@ -14,7 +14,7 @@ function historyMessages(conv) {
   }));
 }
 
-export default function useChat() {
+export default function useChat(provider) {
   const [messages, setMessages] = useState([]);
   const [conversationId, setConversationId] = useState(null);
   const [conversations, setConversations] = useState([]);
@@ -104,6 +104,10 @@ export default function useChat() {
   function send(raw, feedback, force, upload) {
     const text = raw.trim();
     if (!text || busy || loading || active.current) return false;
+    if (!provider) {
+      setError("无法确认回答模型，请打开「服务与外观」重新检查。");
+      return false;
+    }
     const prefix = !feedback && text.startsWith("@rag");
     const question = prefix ? text.slice(4).trim() || text : text;
     const request = new AbortController();
@@ -131,7 +135,7 @@ export default function useChat() {
     }
 
     queryRagStream({
-      question, conversationId, feedback, forceRag: prefix || force, upload,
+      question, conversationId, feedback, forceRag: prefix || force, upload, provider,
       signal: request.signal, history: recentHistory(messages),
     }, {
       onRouting({ routing, conversation_id }) {

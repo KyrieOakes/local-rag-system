@@ -54,7 +54,9 @@ async def request_identity_and_optional_api_key(request: Request, call_next):
     request.state.request_id = request_id
 
     path = request.url.path
-    is_public_health = path in {"/", "/health", "/health/ready"}
+    is_public_health = path in {"/", "/health"} or (
+        path == "/health/ready" and "provider" not in request.query_params
+    )
     if settings.app_api_key and not is_public_health:
         supplied_key = request.headers.get("X-API-Key", "")
         if not secrets.compare_digest(supplied_key, settings.app_api_key):

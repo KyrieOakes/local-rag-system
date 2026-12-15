@@ -10,6 +10,7 @@ RAG 查询的请求/响应 Pydantic 模型。
 
 from pydantic import BaseModel, Field
 
+from app.llm.providers import Provider
 from app.schemas.clarification import RecoveryResult, Clarification, DocumentClarification, Feedback
 
 
@@ -24,6 +25,7 @@ class Message(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=20_000, description="User question")
+    provider: Provider | None = Field(None, description="Chat provider for this turn, defaults to LLM_PROVIDER")
     conversation_id: str | None = Field(
         None,
         min_length=1,

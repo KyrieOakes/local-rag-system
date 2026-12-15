@@ -126,6 +126,8 @@ Standalone upload identity is the normalized original filename. Folder upload id
 
 ### Frontend
 
+产品以桌面端为主。功能设计、开发和验收优先保证桌面窗口下的操作体验。默认无需专门适配或验收手机端。
+
 - `frontend/src/uploadChat.js` and `components/UploadLinks.jsx` display the server file list once with direct original/summary actions. Show the remote filename/excerpt notice before sending. `Thread.jsx` links each statement to its own source even when display order differs from upload order. `useChat.js` restores an active upload chat in the current tab. Never summarize on upload, page load or conversation restore.
 - `Composer.jsx` and `ClarificationCard.jsx` require a fresh opt-in for cloud form reading. Render field actions only on complete, cited sections. Keep the ordinary prose view for streaming and old replies. `SourceChunk.page` and `claim_index` are zero-based.
 
@@ -222,7 +224,7 @@ Historical reports without `metric_semantics_version=evidence-label-v2` are not 
 - Root and frontend-specific `.dockerignore` files keep local env files and tool configuration out of Docker build contexts.
 - Python runtime/evaluation packages in `requirements.txt` / `requirements-eval.txt` and frontend packages in `package-lock.json` are version-pinned inputs.
 - `.github/workflows/ci.yml` runs Python 3.11 tests plus Node 22 frontend logic tests, lint and build.
-- Current offline suite: 576 Python unittest cases plus 81 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
+- Current offline suite: 588 Python unittest cases plus 87 Node frontend tests. They mock external boundaries and do not prove real model/Qdrant/browser/load behavior.
 
 ## Dev log habit
 

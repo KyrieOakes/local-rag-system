@@ -4,7 +4,7 @@
 
 除 SSE 外，响应均为 JSON。应用会在响应中返回 `X-Request-ID`；客户端也可传入不超过 128 字符的 `X-Request-ID`，该值同时用于会话 exchange 的 `turn_id` 幂等键。
 
-如果 `APP_API_KEY` 非空，除 `/`、`/health` 和 `/health/ready` 外的端点都需要：
+如果 `APP_API_KEY` 非空，除 `/`、`/health` 和不带 `provider` 的 `/health/ready` 外的端点都需要：
 
 ```http
 X-API-Key: <APP_API_KEY>
@@ -30,7 +30,7 @@ X-API-Key: <APP_API_KEY>
 
 ### `GET /health/ready`
 
-检查 Qdrant、配置的 LLM endpoint 和 embedding endpoint。
+检查 Qdrant、默认回答模型和 Embedding 模型。模型检查读取各自的 `/models`，核对 `data[].id`，不发推理请求。本机回环地址直接连接。桌面端用 `GET /health/ready?provider=local` 或 `?provider=cloud` 指定本次要检查的回答模型，返回对应模型 ID 和回环端口。远程地址的端口为 `null`。带参数的检查遵循应用鉴权，非法取值返回 422。
 
 全部可达时返回 200：
 
@@ -45,18 +45,26 @@ X-API-Key: <APP_API_KEY>
 }
 ```
 
-任一不可达时返回 503。客户端只会看到异常类型，不会看到内部 URL、路径或凭据：
+任一依赖不可用时返回 503。失败项含安全的原因码 `reason`，发生异常时保留类型 `error`。不返回异常正文、URL、路径或密钥。以下为不带参数的响应。
 
 ```json
 {
   "status": "not_ready",
   "dependencies": {
-    "qdrant": {"status": "unavailable", "error": "ResponseHandlingException"},
+    "qdrant": {"status": "unavailable", "error": "ResponseHandlingException", "reason": "unreachable"},
     "llm": {"status": "ok"},
     "embedding": {"status": "ok"}
   }
 }
 ```
+
+例如，选择本地回答时，Embedding 端口拒绝连接的响应项如下。
+
+```json
+{"status":"unavailable","error":"URLError","reason":"connection_refused","model":"text-embedding-qwen3-embedding-4b","port":1234}
+```
+
+另有 `timeout`、`unauthorized`、`wrong_endpoint`、`invalid_response`、`http_error`、`rate_limited`、`model_missing` 和 `not_configured`。其中 `model_missing` 表示模型列表有效，但没有配置的 ID。
 
 ## 2. Documents
 
@@ -235,11 +243,28 @@ X-Content-Type-Options: nosniff
 
 当 `LLM_PROVIDER=cloud` 时，`provider` 为 `cloud`，`model` 为 `CLOUD_LLM_MODEL`。本地别名只用于前端显示。依赖可用性由 `GET /health/ready` 单独检查。
 
+### `GET /rag/models`
+
+按后端启动配置返回默认提供方和两个可选项。接口沿用应用鉴权，不探测服务，不返回密钥或端点地址。示例为 200 响应。
+
+```json
+{
+  "default": "local",
+  "options": [
+    {"provider":"local","model":"local/UD-Q4_K_M","remote":false,"issue":null},
+    {"provider":"cloud","model":"deepseek-v4-flash","remote":true,"issue":null}
+  ]
+}
+```
+
+`remote` 仅在本地配置指向回环地址时为假。`issue` 为配置缺失提示，有提示的选项不可选。主动指定未配置的提供方时返回 422，包括建立 SSE 前的校验。客户端不能提交任意端点、密钥或模型名来覆盖后端配置。
+
 ### 请求模型
 
 ```json
 {
   "question": "How does the ingestion pipeline avoid data loss?",
+  "provider": "local",
   "conversation_id": "conversation-1",
   "history": [
     {"role": "user", "content": "Tell me about ingestion."},
@@ -254,6 +279,7 @@ X-Content-Type-Options: nosniff
 | 字段 | 约束 |
 |---|---|
 | `question` | 必填，1–20000 字符 |
+| `provider` | 可选，`local` 或 `cloud`，仅本次请求生效。省略或为 `null` 时使用 `LLM_PROVIDER` |
 | `conversation_id` | 可空；1–64 位 `[A-Za-z0-9_-]` |
 | `history` | 最多 100 条 |
 | `history[].role` | `user` 或 `assistant` |
@@ -778,7 +804,7 @@ Host: 127.0.0.1:8001
 
 ## 生成模型切换
 
-沿用 `GET /rag/model` 和 `GET /health/ready`。前者只返回当前配置的 `provider`、`model`，后者对配置的模型列表、嵌入服务及 Qdrant 做连通性检查。就绪状态不代表已经生成过答案，实际验收另发一条虚构问题。
+桌面端从 `GET /rag/models` 选择提供方。在 `POST /rag/query`、`/rag/query/stream`、`/workspace/read`、`/workspace/brief` 和 `/workspace/ideas` 请求体里传同一个可选的 `provider`。只有本机回环模型可自动生成建议。选择不改变 `allow_remote_upload`、`allow_remote_fields` 和 `allow_remote` 的授权要求。启动器、后台摘要和其他标签页不受影响。检查所选模型用 `GET /health/ready?provider=local` 或 `?provider=cloud`。验证实际生成需另发虚构问题。
 
 ## 工作台场景验收
 

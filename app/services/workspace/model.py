@@ -7,12 +7,12 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.core.config import settings
 from app.llm.local_llm import get_llm
+from app.llm.providers import current_model
 from app.rag.context_manager import count_tokens
 
 
 def on_device() -> bool:
-    return (settings.llm_provider == "local" and
-            urlsplit(settings.llm_base_url).hostname in {"localhost", "127.0.0.1", "::1"})
+    return current_model().on_device
 
 
 def structured(prompt: str, data, *, tokens=1152, quick=False) -> dict:
@@ -26,9 +26,10 @@ def structured(prompt: str, data, *, tokens=1152, quick=False) -> dict:
     client = get_llm(max_tokens=tokens)
     # Short extraction steps must leave room for the JSON itself. Keep the
     # default behavior for other models, gateways and ordinary conversations.
-    if (quick and settings.llm_provider == "cloud"
-            and urlsplit(settings.cloud_llm_base_url).hostname == "api.deepseek.com"
-            and settings.cloud_llm_model in {"deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash"}):
+    model = current_model()
+    if (quick and model.provider == "cloud"
+            and urlsplit(model.base_url).hostname == "api.deepseek.com"
+            and model.model in {"deepseek-v4-flash", "deepseek-v4-pro", "deepseek-flash"}):
         client = client.bind(extra_body={"thinking": {"type": "disabled"}},
                              response_format={"type": "json_object"})
     raw = client.invoke([SystemMessage(content=system), HumanMessage(content=payload)]).content

@@ -1,27 +1,29 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { ReadingContext } from "../components/readingContext";
 import Icon from "../components/Icon";
 import { workspaceRequest } from "../api";
 import { suggestions } from "./catalogue";
 import "./discovery.css";
 
 function Questions({ data, onSelect, onWorkspace, editing }) {
+  const { provider, remote } = useContext(ReadingContext);
   const [page, setPage] = useState(0);
   const [response, setResponse] = useState(null);
   const [held, setHeld] = useState(false);
   const keys = suggestions(data.groups, page).map(g => g.id).join(",");
   const revision = data.revision;
-  const skip = editing || !keys || response?.keys === keys;
+  const skip = !provider || remote || editing || !keys || response?.keys === keys;
   useEffect(() => {
     if (skip) return;
     const controller = new AbortController();
     const { signal } = controller;
     const timer = setTimeout(() => {
-      workspaceRequest("ideas", { revision, groups: keys.split(",") }, signal)
+      workspaceRequest("ideas", { revision, groups: keys.split(","), provider }, signal)
         .then(body => { if (!signal.aborted) setResponse({ keys, ...body }); })
         .catch(() => { /* The local catalogue stays usable. */ });
     }, 1300);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [keys, revision, skip]);
+  }, [keys, revision, skip, provider]);
 
   const current = response?.keys === keys ? response.ideas : {};
   const [frozen, setFrozen] = useState(null);

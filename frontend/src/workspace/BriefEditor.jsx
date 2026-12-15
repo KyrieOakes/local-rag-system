@@ -93,7 +93,7 @@ function remembered(key) {
 }
 
 export default function BriefEditor({ cacheKey, group, report, choices, mode, onInspect }) {
-  const { remote, label } = useContext(ReadingContext);
+  const { remote, label, provider } = useContext(ReadingContext);
   const [draft, setDraft] = useState(() => remembered(cacheKey));
   const [focus, setFocus] = useState(draft?.params.focus || "");
   const latest = report.events.findLast(e => e.date)?.date;
@@ -123,6 +123,10 @@ export default function BriefEditor({ cacheKey, group, report, choices, mode, on
   async function generate() {
     setReplace(false);
     if (task.current) return;
+    if (ai && !provider) {
+      setError("无法确认回答模型，请先检查服务，或关闭 AI 整理。");
+      return;
+    }
     const controller = new AbortController();
     task.current = controller;
     setLoading(true);
@@ -130,7 +134,7 @@ export default function BriefEditor({ cacheKey, group, report, choices, mode, on
     const params = { documents: refsFor(group.documents), mode, revision: report.revision, choices,
       use_ai: ai, focus: focus.trim(), ...(weekly ? { week_ending: end } : {}) };
     try {
-      const result = await workspaceRequest("brief", { ...params, allow_remote: confirm && consent }, controller.signal);
+      const result = await workspaceRequest("brief", { ...params, provider, allow_remote: confirm && consent }, controller.signal);
       if (controller.signal.aborted) return;
       if (result.revision !== report.revision || listItems(result).some(row =>
         !row.refs.length || row.refs.some(id => !events.some(e => e.id === id)))) {

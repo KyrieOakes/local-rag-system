@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { currentModel, listDocuments } from "./api";
+import { chatModels, listDocuments } from "./api";
 import { modelLabel } from "./presentation";
+import { validChatModels } from "./serviceHealth";
 import { detectMode } from "./workspace/brief";
 import { ReadingContext } from "./components/readingContext";
 import useChat from "./useChat";
@@ -59,7 +60,13 @@ function Drawer({ children, onClose }) {
 }
 
 export default function App() {
-  const chat = useChat();
+  const [options, setOptions] = useState([]);
+  const [provider, setProvider] = useState(null);
+  const [modelError, setModelError] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [health, setHealth] = useState(null);
+  const model = options.find(item => item.provider === provider);
+  const chat = useChat(model?.issue ? null : model?.provider);
   const hash = useSyncExternalStore(subscribePage, route);
   const evaluation = hash === "#/evaluation";
   const workbench = hash === "#/workspace" || hash.startsWith("#/workspace/");
@@ -74,8 +81,6 @@ export default function App() {
   const [fileHover, setFileHover] = useState(false);
   const [initialDrop, setInitialDrop] = useState(null);
   const [freshBatch, setFreshBatch] = useState(null);
-  const [model, setModel] = useState(null);
-  const [status, setStatus] = useState("checking");
   const [documents, setDocuments] = useState({ items: [], pending: true });
   const [theme, setTheme] = useState(() => localStorage.getItem("rag.theme") || "light");
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem("rag.collapsed") === "yes");
@@ -102,18 +107,30 @@ export default function App() {
   }
 
   useEffect(() => {
-    let active = true;
+    let controller;
     function check() {
-      currentModel().then(data => {
-        if (active) { setModel(data); setStatus("online"); }
-      }).catch(() => {
-        if (active) { setModel(null); setStatus("offline"); }
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      chatModels(signal).then(data => {
+        if (signal.aborted) return;
+        if (!validChatModels(data)) throw new Error("Invalid chat model options");
+        setOptions(data.options);
+        setProvider(previous => previous || data.default);
+        setModelError("");
+      }).catch(error => {
+        if (signal.aborted) return;
+        setOptions([]);
+        setHealth(null);
+        setModelError(error.response?.status === 401 ? "访问被拒绝，请核对后端访问密钥。"
+          : error.response?.status === 404 ? "后端尚未支持模型切换，请重启后端。"
+          : "无法读取模型配置，请检查后端是否启动。");
       });
     }
     check();
     window.addEventListener("focus", check);
-    return () => { active = false; window.removeEventListener("focus", check); };
-  }, []);
+    return () => { controller.abort(); window.removeEventListener("focus", check); };
+  }, [retry]);
 
   useEffect(() => {
     let active = true;
@@ -210,7 +227,7 @@ export default function App() {
     chat.select(id);
   }
 
-  const remote = model?.provider === "cloud";
+  const remote = model?.remote === true;
   const upload = uploadContext(input, freshBatch, previousUpload(chat.messages), remote);
 
   function summarize(batchId, position) {
@@ -247,11 +264,16 @@ export default function App() {
     return () => window.removeEventListener("keydown", shortcut);
   });
 
-  const label = modelLabel(model) || (status === "checking" ? "连接中…" : "未连接");
+  const label = modelLabel(model) || (modelError || model?.issue ? "未连接" : "连接中…");
+  const status = modelError || model?.issue ? "offline" : !model ? "checking"
+    : health?.provider === provider && health.model === model.model ? health.status : "unknown";
   const sidebar = <Sidebar chat={chat} evaluation={evaluation} workbench={workbench} mobile={mobile} open={open} onClose={close}
     count={documents.pending || documents.failed ? null : documents.items.length}
     model={label} status={status} onNew={newChat} onSelect={navigate} />;
   const composer = <Composer inputRef={inputRef} value={input} setValue={setInput} busy={chat.busy}
+    model={model} options={options} label={label} onModelChange={next => {
+      if (next !== provider) { setProvider(next); setHealth(null); }
+    }}
     onSend={send} onStop={chat.stop} onUpload={() => open("upload")}
     brief={requestedBrief} groups={catalogue.groups} uploadDisclosure={upload.allowRemote}
     formDisclosure={remote && upload.privateRead}
@@ -272,7 +294,7 @@ export default function App() {
   const title = chat.conversations.find(c => c.id === chat.conversationId)?.title || chat.messages[0]?.content;
 
   return (
-    <ReadingContext.Provider value={{ prefill, groups: catalogue.groups, documents: documents.items, label, remote: model?.provider === "cloud" }}>
+    <ReadingContext.Provider value={{ prefill, groups: catalogue.groups, documents: documents.items, label, remote, provider: model?.provider }}>
     <div className={`workspace ${hidden ? "collapsed" : ""}`}>
       {!mobile && <aside inert={collapsed}>{sidebar}</aside>}
       {mobile && panel === "drawer" && <Drawer onClose={close}>{sidebar}</Drawer>}
@@ -333,7 +355,8 @@ export default function App() {
         remote={remote} onRecorded={setFreshBatch} onSummary={chat.loading || chat.busy ? null : summarize}
         onClose={() => { setInitialDrop(null); close(); }} onUpdate={refreshDocuments} onWorkspace={() => open("workspace")}/>}
       {panel === "search" && <HistorySearch items={chat.conversations} onClose={close} onSelect={navigate}/>}
-      {panel === "settings" && <Settings theme={theme} onTheme={setTheme} setStatus={setStatus} setModel={setModel} onClose={close}/>}
+      {panel === "settings" && <Settings theme={theme} onTheme={setTheme} model={model} modelError={modelError}
+        setHealth={setHealth} onRetry={() => setRetry(n => n + 1)} onClose={close}/>}
     </div>
     </ReadingContext.Provider>
   );

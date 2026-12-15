@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextvars import copy_context
 from dataclasses import dataclass, replace
 from functools import partial
 import re
@@ -56,7 +57,8 @@ def collect(request, batch, docs, read, progress, cancelled):
                     task.cancel()
                 return []
             while len(current) < workers and (doc := next(remaining, None)):
-                current.add(pool.submit(run, doc))
+                # ThreadPoolExecutor does not inherit the request's chat provider.
+                current.add(pool.submit(copy_context().run, run, doc))
             done, current = wait(current, return_when=FIRST_COMPLETED)
             for task in done:
                 item = task.result()

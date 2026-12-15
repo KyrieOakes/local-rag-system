@@ -33,7 +33,7 @@ MEMORY_RECOVERY_ENABLED=true
 ADAPTIVE_CLARIFICATION_ENABLED=true
 ```
 
-首次搭建可以使用模板中的 dense 索引。已有集合的向量模型、维度和索引结构需要与写入时一致。只换聊天模型无需重新计算向量。修改 `.env` 后重启后端。
+首次搭建可以使用模板中的 dense 索引。已有集合的向量模型、维度和索引结构需要与写入时一致。只换聊天模型无需重新计算向量。修改 `.env` 后重启后端。配置好两套服务后，输入框可直接[切换回答模型](guide.md#界面操作)，无需修改文件或重启。`LLM_PROVIDER` 决定页面初始选择、启动器和后台摘要的默认服务。
 
 ### 云端生成与本地检索
 
@@ -125,7 +125,7 @@ docker compose --profile full up --build -d
 APP_API_KEY=replace-with-a-random-secret
 ```
 
-除 `/`、`/health` 和 `/health/ready` 外，请求需要：
+除 `/`、`/health` 和不带 `provider` 的 `/health/ready` 外，请求需要：
 
 ```http
 X-API-Key: replace-with-a-random-secret
