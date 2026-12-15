@@ -95,6 +95,84 @@ class UploadChatTest(unittest.TestCase):
                     self.assertEqual(ref["upload_batch_id"], batch)
                     self.assertIn(ref["quote"], result["answer"].split("\n\n")[ref["claim_index"]])
 
+    def test_dated_work_recap_finds_the_log_batch_before_meeting_retrieval(self):
+        batch = self.log_batch(mixed=True)
+        record_upload([self.doc("DevLog-2026-12-13-第二天.md", "不应阅读这一天的内容。")])
+        question = "我记得我12月12号好像搞了很多开发，大概都干了些啥呀？"
+        with patch.object(reading, "read_document") as read:
+            result = self.ask(question, allow_remote_upload=True)
+            read.assert_not_called()
+            self.model.assert_not_called()
+        self.assertEqual(result["routing"], "upload_clarify")
+        self.assertIn("12月12日", result["answer"])
+        self.assertIn("一起看", result["answer"])
+        card = result["clarification"]
+        self.assertTrue(card["allow_all"])
+        self.assertEqual([o["position"] for o in card["options"]], [1, 3, 4, 5, 6])
+        saved = self.client.get("/conversations/chat").json()["messages"][-1]
+        self.assertEqual(saved["clarification"], card)
+        reply = self.ask("这几份都看", feedback=dict(session_id=card["session_id"],
+                                                  revision=card["revision"], option_id="all"))
+        self.assertEqual(reply["routing"], "upload_summary")
+        self.assertEqual([s["upload_position"] for s in reply["sources"]], [1, 3, 4, 5, 6])
+        self.assertEqual({s["upload_batch_id"] for s in reply["sources"]}, {batch})
+        self.assertNotIn("不应阅读", str(self.model.call_args_list))
+        self.assertNotIn("隐私信息", str(self.model.call_args_list))
+
+    def test_dated_recap_confirmation_uses_only_chosen_log_and_fresh_permission(self):
+        self.log_batch()
+        self.device.return_value = False
+        for allow in (False, True):
+            cid = uuid4().hex
+            question = "我十二月十二号做了哪些开发？"
+            card = self.ask(question, cid, allow_remote_upload=True)["clarification"]
+            self.assertEqual(len(card["options"]), 5)
+            self.model.assert_not_called()
+            reply = self.ask("批量导入与版本化删除", cid, allow_remote_upload=allow)
+            self.assertEqual(reply["routing"], "upload_summary")
+            self.assertEqual({s["upload_position"] for s in reply["sources"]}, {2})
+            self.assertEqual(self.model.call_count, int(allow))
+            self.assertIn("重名文件", reply["answer"])
+
+    def test_month_count_labels_filename_date_and_never_reads_a_body(self):
+        self.log_batch(mixed=True)
+        latest = record_upload([self.doc("DevLog-2026-11-12-上月.md")])
+        for prompt, route in (("最近我12月份有上传了几个日志？", "upload_count"),
+                              ("2026年12月12日的开发日志只列文件名", "uploads")):
+            result = self.ask(prompt, uuid4().hex, allow_remote_upload=True)
+            self.assertEqual(result["routing"], route)
+            self.assertIn("较早", result["answer"])
+            self.assertIn("文件名日期", result["answer"])
+            self.assertIn("5 份", result["answer"])
+            self.assertEqual(len(result["sources"]), 5)
+            self.assertFalse(any(s.get("quote") for s in result["sources"]))
+            if route == "upload_count":
+                self.assertIn("无法据此确认实际上传时间", result["answer"])
+            pinned = self.ask(prompt, uuid4().hex, upload_batch_id=latest)
+            self.assertFalse(pinned["sources"])
+            self.assertIn("没找到", pinned["answer"])
+        self.model.assert_not_called()
+
+    def test_explicit_dates_cannot_expand_to_other_days_or_an_invalid_range(self):
+        record_upload([self.doc("DevLog-2025-12-12-早期.md"), self.doc("开发日志-2026年12月12日-文档.md"),
+                       self.doc("开发日志-2026-12-13-索引.md"), self.doc("开发日志-无日期.md")])
+        result = self.ask("我2026-12-12写的开发日志有几份？")
+        self.assertEqual([s["upload_position"] for s in result["sources"]], [2])
+        for day in ("2026年12月14日", "12月32日", "12月12日和12月13日"):
+            reply = self.ask("我" + day + "的开发日志分别写了什么？", uuid4().hex)
+            self.assertFalse(reply["sources"])
+            self.assertEqual(reply["routing"], "upload_end")
+        self.model.assert_not_called()
+
+    def test_date_alone_is_not_authority_for_devlog_recall(self):
+        self.log_batch()
+        for question in ["12月12日我参加了开发会议，都做了什么？", "我12月12号的开发计划包括哪些？",
+                         "12月12号银行项目的研发都做了啥？", "我12月12号做了什么？",
+                         "我12月13号做了哪些开发？", "如何开发日志系统？"]:
+            with self.subTest(question=question):
+                self.assertIsNone(recent_uploads.route(question, "fresh"))
+        self.model.assert_not_called()
+
     def test_ambiguous_document_waits_then_reads_only_chosen_version(self):
         batch = self.log_batch()
         result = self.ask("我记得之前写过一篇关于上传的开发日志，主要写了什么来着？")

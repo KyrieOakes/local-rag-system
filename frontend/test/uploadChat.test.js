@@ -31,6 +31,19 @@ test("immediate follow-up may use the fresh receipt, saved dialogue is resolved 
   assert.deepEqual(uploadContext("帮我总结一下", null, null, true), {});
 });
 
+test("dated log recall is not pinned to an unrelated fresh upload", () => {
+  const recall = "我记得我12月12号好像搞了很多开发，大概都干了些啥呀？";
+  assert.equal(uploadContext(recall, "new", null, false).batchId, undefined);
+  for (const text of ["十二月十二号的开发日志写了什么", "总结2026-12-12的DevLog"]) {
+    assert.deepEqual(uploadContext(text, "new", null, true), { batchId: undefined, allowRemote: true });
+    assert.equal(uploadContext(text, null, null, true).allowRemote, true);
+    assert.equal(uploadContext("只在本地" + text, null, null, true).allowRemote, false);
+  }
+  assert.equal(uploadContext("这批12月的开发日志写了啥", "new", null, false).batchId, "new");
+  assert.equal(uploadContext("我12月份上传了几个日志？", "new", null, true).allowRemote, false);
+  assert.deepEqual(uploadContext("我12月12号做了什么？", null, null, true), {});
+});
+
 test("receipt phases are labelled in Chinese", () => {
   assert.equal(phaseLabel("uploads"), "核对上传记录");
   assert.equal(phaseLabel("reading"), "阅读上传文档");

@@ -13,7 +13,7 @@ from app.rag.evidence_evaluator import _verified_quote
 from app.rag.record_facts import facts
 from app.services.document_reader import DocumentReadError, read_document
 from .library import MAX_TEXT, validate
-from .model import on_device, structured
+from .model import StructuredOutputError, on_device, structured
 
 _PROMPT = """你在帮同事读一份资料。直接回答本次问题。选中了文字就只分析所选部分，邻句用于核对语境。上次问题只用于理解代词。
 只返回 {"items":[{"quote":"材料中的连续原句","answer":"用自己的话回答的自然段"}]}。无直接依据时返回 {"items":[]}。
@@ -27,6 +27,11 @@ _PROMPT = """你在帮同事读一份资料。直接回答本次问题。选中�
 _NOTE_PROMPT = _PROMPT + """
 只提交一个重点，供与其他文件一起阅读。紧扣当前问题，写清对象和结论，在一句话中保留关键条件。
 不要与其他文件比较，不以“这份文件”开头，不写文件名。若有优先依据，先看它是否切题。"""
+_SUMMARY_PROMPT = """为读者提炼本文的要点。只返回 {"items":[{"quote":"连续原句","answer":"一句转述。"}]}。
+第一条优先讲当前做法或主要结论。若涉及功能改动，先讲用户能做什么、操作有何变化。其余各讲一个不同的具体安排、关键条件或结果。不要复述目录、文件清单或旧问题。
+每条只选一处支持该要点的正文原句，连续逐字复制 4 至 160 字。新旧做法分开，只摘当前做法。不要摘标题。
+每个 answer 只转述自己这条 quote，用一句简洁的中文直接说清对象和做法。不要写文档介绍。不得补入其他段落、标题或常识中的信息。
+数量短语要原样保留，包括“最多”“约”等限定和单位。不要计算合计。保留条件、否定和不确定性，不把试验当成普遍结论。依据不足时少写。"""
 _DIRECT_PROMPT = _PROMPT + """
 问选择时先说选中的那一项。问理由时讲清原因。问怎么做时写明条件和具体做法。
 涉及比较要区分不同对象、操作和新旧规则。问能否证明时，先说能否，再沿用原文中的原因。
@@ -186,7 +191,10 @@ def checked_items(raw, windows, selected, *, verbatim=False):
         if not 4 <= len(quote) <= 160:
             continue
         for segment in windows:
-            match = _locate(segment.text, quote)
+            # Prefer the exact span, including balanced Markdown delimiters.
+            # Rendered text may omit those delimiters, so retain the visible-text fallback.
+            at = segment.text.find(quote)
+            match = (at, at + len(quote)) if at >= 0 else _locate(segment.text, quote)
             if not match:
                 continue
             start, end = match
@@ -341,12 +349,14 @@ def _retry_payload(prompt, payload, raw, messages, hints):
     return prompt, {**payload, "校对": instruction}
 
 
-def _answer_plan(question, concise, direct, verbatim):
+def _answer_plan(question, concise, direct, verbatim, *, overview=False):
     if verbatim:
         return _QUOTE_PROMPT, 1 if concise else 3, 768
     if concise:
-        return _NOTE_PROMPT, 1, 640
+        return _SUMMARY_PROMPT if overview else _NOTE_PROMPT, 1, 640
     prompt = _DIRECT_PROMPT if direct else _PROMPT
+    if overview:
+        prompt = _SUMMARY_PROMPT
     if _DETAILED.search(question):
         return (prompt + f"\n用户希望展开。按需用至多 {_MAX_PARAGRAPHS} 段讲清各个方面，每段都有具体依据。"
                 "请把过程、原因、例子或结果中有依据的细节讲出来，别只重复概括。"
@@ -357,8 +367,8 @@ def _answer_plan(question, concise, direct, verbatim):
 
 
 def _rewrite_copies(items, question, *, retry, versions):
-    """Only rephrase copied passages. Keep their quote, offset and order immutable."""
-    copies = [item for item in items if copied_passage(item["answer"], [item["quote"]])]
+    """Repair copied or missing prose without changing the verified quotes or their order."""
+    copies = [item for item in items if not item["answer"] or copied_passage(item["answer"], [item["quote"]])]
     if not copies:
         return
     answers = []
@@ -384,6 +394,30 @@ def _rewrite_copies(items, question, *, retry, versions):
         else:
             item["answer"] = f"原文摘录\n「{quote}」"
             item["excerpt"] = True
+
+
+def _summarize(prompt, payload, windows, limit, tokens, versions):
+    """Check each independent point. At most one correction, bound to the same version."""
+    for attempt in range(2):
+        if attempt:
+            validate(versions)
+            payload = {**payload, "校对": "只摘完整原句，每句单独转述，不拼接不同段落。"}
+        try:
+            raw = structured(prompt, payload, tokens=tokens, quick=True)
+        except StructuredOutputError:
+            if attempt:
+                raise
+            continue
+        # The model may have quoted a real sentence but added an unsupported
+        # number or dropped a condition. Keep that span, discard the draft.
+        items = checked_items(raw, windows, "", verbatim=True)[:limit]
+        if items:
+            break
+    verified = {item["quote"]: item["answer"] for item in checked_items(raw, windows, "")}
+    for item in items:
+        item["answer"] = verified.get(item["quote"], "")
+    _rewrite_copies(items, _TASKS["summary"], retry=not attempt, versions=versions)
+    return items
 
 
 def assist(document_id, version_id, *, intent, question="", selection="", occurrence=0,
@@ -417,7 +451,8 @@ def assist(document_id, version_id, *, intent, question="", selection="", occurr
     # their requested detail locally, as earlier uploads sent no command text.
     verbatim = intent == "question" and requests_quote(question)
     direct = include_context and intent == "question" and not broad
-    prompt, limit, tokens = _answer_plan(question, concise, direct, verbatim)
+    overview = intent == "summary" and scope != "selection"
+    prompt, limit, tokens = _answer_plan(question, concise, direct, verbatim, overview=overview)
     if restrict is not None and not verbatim:
         prompt += ("\n只分析已选经历。不同条目可能属于不同的经历，不可混用。材料里相邻的名称和职责可以共同说明一件事。"
                    "同一条材料内有多行时，quote 复制完整连续行，保留换行。"
@@ -426,12 +461,15 @@ def assist(document_id, version_id, *, intent, question="", selection="", occurr
                    "只陈述经历原文能支持的事实，不讲表达技巧，不评论资料缺什么，不补充方法或成效。")
     payload = {"任务": _TASKS[intent], "问题": "" if intent == "summary" and include_context else question,
                "选中文字": selected, "材料": [p.text for p in windows]}
-    if include_context and not verbatim and (intent == "summary" or broad):
+    if overview:
+        payload["任务"] = ("只返回一条最重要的结论，不超过 50 字。" if limit == 1 else
+                         f"提炼 {limit} 个不同的要点，每条转述不超过 60 字。")
+    if overview or (include_context and not verbatim and broad):
         title = re.search(r"^# +(.{2,100})$", windows[0].text, re.M)
         if title:
             payload["文章主题（只用于判断重点）"] = title.group(1)
         if focus := _highlights(windows):
-            payload["优先依据"] = focus
+            payload["优先依据"] = _NEW_STATE.split(focus)[-1] if overview else focus
         if broad and intent == "question":
             payload["任务"] = "围绕问题归纳这份材料的重要内容，解释相关事实之间有依据的联系。"
     elif concise and not verbatim:
@@ -455,10 +493,13 @@ def assist(document_id, version_id, *, intent, question="", selection="", occurr
     validate(versions)
     try:
         with inference_coordinator.interactive():
-            raw = structured(prompt, payload, tokens=tokens, quick=include_context)
-            if verbatim:
+            if overview:
+                items = _summarize(prompt, payload, windows, limit, tokens, versions)
+            elif verbatim:
+                raw = structured(prompt, payload, tokens=tokens, quick=include_context)
                 items = checked_items(raw, windows, selected, verbatim=True)[:limit]
             else:
+                raw = structured(prompt, payload, tokens=tokens, quick=include_context)
                 items = (_upload_items(raw, windows, selected, not concise) if include_context
                          else checked_items(raw, windows, selected))[:limit]
                 retry = include_context and not items and (raw.get("items") or messages or hints or intent == "summary")
@@ -483,6 +524,8 @@ def assist(document_id, version_id, *, intent, question="", selection="", occurr
                                 versions=versions)
     except DocumentReadError:
         raise
+    except StructuredOutputError as exc:
+        raise DocumentReadError(503, "模型没有返回完整的解读。请缩小选区或重试。") from exc
     except Exception as exc:
         raise DocumentReadError(503, "暂时无法生成解读。可以继续阅读原文，或稍后重试。") from exc
     validate(versions)

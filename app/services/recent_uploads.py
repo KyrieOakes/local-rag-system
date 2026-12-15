@@ -18,6 +18,7 @@ from app.services.upload_digest import Note, collect, synthesize
 from app.services.upload_receipts import receipt
 from app.services.workspace import reading
 from app.services.workspace.library import digest
+from app.services.workspace.model import StructuredOutputError
 
 logger = logging.getLogger(__name__)
 MAX_LIST = 12
@@ -59,7 +60,8 @@ def _listing(data, docs, intro="", *, scoped=False):
         prefix = "匹配到" if scoped else "这次上传的是"
         lines.append(f'{prefix}《{docs[0]["source"]}》{suffix}。')
     elif docs:
-        lines.append(f"找到 {len(docs)} 份符合条件的文件。" if scoped else f"这批上传中有 {len(docs)} 份可用文档。")
+        if not (intro and scoped):
+            lines.append(f"找到 {len(docs)} 份符合条件的文件。" if scoped else f"这批上传中有 {len(docs)} 份可用文档。")
         lines.extend(f'{d["position"]}. {d["source"]}' + ("（已复用）" if d["unchanged"] else "") for d in shown)
         if len(shown) < len(docs):
             lines.append(f"这里只列出前 {MAX_LIST} 份，其余文件可在「我的文档」中查看。")
@@ -69,7 +71,7 @@ def _listing(data, docs, intro="", *, scoped=False):
 
 
 _SKIP_LINE = re.compile(
-    r"^\s*(?:[#|>!<\x60\[]|https?://|[-*]?\s*(?:日期|标签|时间戳|作者|来源)(?:\s|[:：])|"
+    r"^\s*(?:[#|>!<\[]|\x60(?![^\x60\n]+\x60\s*[\u3400-\u9fff])|https?://|[-*]?\s*(?:日期|标签|时间戳|作者|来源)(?:\s|[:：])|"
     r"\d{4}[-./年]\d{1,2}[-./月]\d{1,2}日?(?:\s|[·#]|$))"
 )
 
@@ -124,7 +126,8 @@ def _read(request, batch, doc, *, concise=False):
         )
     except DocumentReadError as exc:
         if exc.status == 503:
-            return Note(doc, *_excerpt(batch, doc, "模型暂时不可用。"))
+            reason = "模型没有返回完整的解读。" if isinstance(exc.__cause__, StructuredOutputError) else "模型暂时不可用。"
+            return Note(doc, *_excerpt(batch, doc, reason))
         if exc.status == 409 or exc.status == 404:
             return Note(doc, "原件已变化或无法读取，请重新上传后再试。", [_ref(batch, doc)])
         return Note(doc, str(exc), [_ref(batch, doc)])
@@ -184,12 +187,12 @@ def _select(request, docs):
     return docs
 
 
-def _count(data, docs, *, scoped=False):
+def _count(data, docs, *, scoped=False, intro=""):
     n = len(docs)
     text = (f"这次上传一共 {n} 份。" if data["submitted"] == n
             else f'这批共提交 {data["submitted"]} 份，目前有 {n} 份可用。')
     if scoped:
-        text = f"刚才选中的范围里有 {n} 份文件。"
+        text = intro or f"刚才选中的范围里有 {n} 份文件。"
     return Reply(text + _notice(data), [_ref(data["batch_id"], d) for d in docs[:MAX_LIST]], "upload_count")
 
 
@@ -354,12 +357,12 @@ def _answer(request, progress, cancelled):
         return _listing(data, docs, request.explanation or "你想接着问这批资料吗？可以说“概括这批”或指定下面的编号。",
                         scoped=bool(request.scope))
     if request.task == "count":
-        return _count(data, docs, scoped=bool(request.scope))
+        return _count(data, docs, scoped=bool(request.scope), intro=request.explanation)
     selected = _select(request, docs)
     if not selected:
         return _listing(data, docs, "没能确认指定的文件，请按下面的编号再选一次。")
     if request.task == "list":
-        return _listing(data, selected, scoped=bool(request.scope))
+        return _listing(data, selected, request.explanation, scoped=bool(request.scope))
     if len(selected) > 1 or request.after:
         reply = _group(request, data, selected, progress, cancelled)
     else:

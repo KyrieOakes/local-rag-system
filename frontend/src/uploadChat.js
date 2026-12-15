@@ -36,11 +36,11 @@ export function previousUpload(messages) {
 
 // This hint only controls the cloud notice. The API resolves document scope
 // against the local upload registry before it is allowed to read any text.
-function documentRequest(input) {
+function documentRequest(input, datedLog) {
   if (/帮我(?:新建|生成|写)|写几篇|写几份|怎么写|如何写|如何开发|日志(?:系统|平台|分析|采集|监控|服务|打印|输出|级别|框架|检索)|什么是|帮忙写|昨天|前天|上周|上个月|去年/.test(input)) return false;
   const kind = /日志|开发记录|研发记录|开发日记|dev[-_]?logs?|changelog|纪要|会议记录|会议摘要|笔记|notes|周报|周总结|周工作总结|weekly|日报|daily|月报|monthly|报告|report|简报|复盘|需求文档|需求说明|prd|文件(?!夹)|文档|材料|资料|文章/i;
   const recall = /最近|刚才|刚刚|最新|之前|先前|上次|前几|近几|好像|以前|前面|我[的写记有做开]|[这那][些批几份篇个]|几[个份篇本]|[一两二三四五六七八九十\d][份篇本]|逐[份篇个]|分别|各自|都写/;
-  return kind.test(input) && recall.test(input);
+  return kind.test(input) && (datedLog || recall.test(input));
 }
 
 export function choiceContext(task, feedback, remote) {
@@ -66,7 +66,12 @@ export function uploadContext(text, fresh, previous, remote) {
   // before the server resolves it, even without the words 上传 or 总结.
   if (unrelated.test(input) || standalone.test(input)) return {};
   const follow = (fresh || prior) && input.length <= 120;
-  const document = documentRequest(input);
+  // A calendar clue can refer to an earlier upload, even just after a drop.
+  // Leave file selection to the server unless the user pins the new batch.
+  const datedLog = /开发|研发|日志|dev[-_]?logs?|changelog/i.test(input) &&
+    /[\d一二三四五六七八九十]月|\d{4}[-._/]\d{1,2}[-._/]\d{1,2}/.test(input);
+  const pastLog = datedLog && !/这批|刚才|刚刚|刚传|刚上传|新上传|这次上传|最新一批/.test(input);
+  const document = documentRequest(input, datedLog);
   const form = /简历|履历|个人档案|求职材料|应聘登记|网申|校招|填.{0,8}(?:表|单|资料|信息|系统)|按字段|(?:提取|抽取).{0,16}(?:资料|信息|字段|合同|发票)|表单|表格|个人信息|完整信息|全部详细信息|(?:^|[^a-z])(?:cv|resume)(?![a-z])/i.test(input);
   const continuing = previous?.routing?.startsWith("upload_form") &&
     !/开发日志|会议纪要|我刚(?:刚|才)?(?:上传|发|传)了(?:什么|啥)|重新找|换一份|其他文件/.test(input);
@@ -90,7 +95,7 @@ export function uploadContext(text, fresh, previous, remote) {
     };
   }
   return {
-    batchId: !explicit && !choosing && fresh ? fresh : undefined,
+    batchId: !explicit && !choosing && !pastLog && fresh ? fresh : undefined,
     allowRemote: Boolean(remote && !listing && !count && !noRead && !metadata &&
       !previous?.clarification?.local_only && !/^(?:取消|结束|都不是|都不对|记不清了?)$/.test(input)),
   };

@@ -1,3 +1,5 @@
+import json
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from uuid import uuid4
@@ -9,6 +11,7 @@ from app.core.config import settings
 from app.main import app
 from app.services.document_reader import DocumentReadError
 from app.services.rag_service import _build_sources
+from app.services.workspace import model
 from app.services.workspace.reading import _locate, checked_items, passages, supported_summary
 
 
@@ -103,3 +106,103 @@ class ReadingTests(unittest.TestCase):
         source, = _build_sources([(doc, .7)])
         for key, expected in self.ref.items():
             self.assertEqual(source.model_dump()[key], expected)
+
+    def test_summary_keeps_verified_points_and_repairs_only_the_rejected_prose(self):
+        first = "导入前可以查看所有文件的路径。"
+        second = "`POST /documents/delete-batch` 按版本逐项核对，单次最多 100 份。"
+        third = "重试只处理未完成的文件。"
+        text = "# 导入和删除\n\n" + "\n".join([first, second, third])
+        self.read.return_value = (text.encode(), "text/markdown", "日志.md", "snapshot")
+        self.generate.side_effect = [
+            {"items": [{"quote": first, "answer": "可以在导入前查看文件路径。"},
+                       {"quote": second, "answer": "单次最多 200 份。"},
+                       {"quote": third, "answer": "只重试未完成的文件。"}]},
+            {"answers": ["单次最多 100 份。"]},
+        ]
+        result = self.post(intent="summary").json()
+        self.assertEqual(self.generate.call_count, 2)
+        self.assertEqual(self.generate.call_args.args[1]["材料"], [second])
+        self.assertNotIn("200", str(result))
+        self.assertEqual([i["quote"] for i in result["items"]], [first, second, third])
+        self.assertEqual(result["items"][1]["answer"], "单次最多 100 份。")
+        for item in result["items"]:
+            self.assertTrue(text[item["offset"]:].startswith(item["quote"]))
+
+    def test_failed_paraphrase_cannot_reassign_evidence_or_erase_other_summary_points(self):
+        quote = "评审否决了同步重试。"
+        self.generate.side_effect = [
+            {"items": [self.generate.return_value["items"][0],
+                       {"answer": "评审同意同步重试。", "quote": quote},
+                       {"answer": "系统已上线。", "quote": "系统已上线。"}]},
+            {"answers": ["评审通过同步重试。"]},
+        ]
+        result = self.post(intent="summary").json()
+        self.assertEqual(len(result["items"]), 2)
+        self.assertEqual(result["items"][0]["answer"], "最终采用异步队列。")
+        self.assertTrue(result["items"][1]["excerpt"])
+        self.assertEqual(result["items"][1]["quote"], quote)
+        self.assertNotRegex(str(result), "已上线|通过同步|同意同步")
+
+    def test_summary_rechecks_version_before_correcting_a_truncated_response(self):
+        self.generate.side_effect = model.StructuredOutputError("truncated")
+        self.validate.side_effect = [None, DocumentReadError(409, "已更新")]
+        self.assertEqual(self.post(intent="summary").status_code, 409)
+        self.generate.assert_called_once()
+
+    def test_incomplete_summary_has_one_retry_and_never_exposes_model_output(self):
+        self.generate.side_effect = model.StructuredOutputError("private draft")
+        response = self.post(intent="summary")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(self.generate.call_count, 2)
+        self.assertIn("完整", response.json()["detail"])
+        self.assertNotIn("private draft", response.text)
+
+
+class StructuredModelTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.multiple(
+            settings, app_api_key="", llm_provider="cloud", llm_model="local/UD-Q4_K_M",
+            llm_base_url="http://127.0.0.1:8000/v1", llm_api_key="test", cloud_llm_model="cloud",
+            cloud_llm_base_url="https://example.invalid", cloud_llm_api_key="test",
+        ))
+        self.client = self.enterContext(patch.object(model, "get_llm")).return_value
+        self.client.bind.return_value = self.client
+
+    def test_selected_splash_reader_reserves_output_for_json_and_recovers_from_length(self):
+        text = "批量导入前可以核对每个文件的路径。"
+        raw = {"items": [{"quote": text, "answer": "导入前可以核对文件路径。"}]}
+        self.client.invoke.side_effect = [
+            SimpleNamespace(content="", response_metadata={"finish_reason": "length"}),
+            SimpleNamespace(content=json.dumps(raw), response_metadata={"finish_reason": "stop"}),
+        ]
+        with patch("app.services.workspace.reading.read_document",
+                   return_value=(text.encode(), "text/markdown", "example.md", "v1")), patch(
+                "app.services.workspace.reading.validate"), self.assertLogs(model.logger, level="WARNING") as logs:
+            response = TestClient(app).post("/workspace/read", json={
+                "provider": "local", "document_id": str(uuid4()), "version_id": "v1", "intent": "summary",
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["items"][0]["quote"], text)
+        self.assertEqual(self.client.invoke.call_count, 2)
+        self.assertEqual(self.client.bind.call_count, 2)
+        self.client.bind.assert_called_with(reasoning_effort="none")
+        self.assertIn("truncated", str(logs.output))
+        self.assertNotIn(text, str(logs.output))
+
+    def test_local_switch_does_not_affect_other_models_or_remote_gateways(self):
+        self.client.invoke.return_value = SimpleNamespace(content='{"items":[]}')
+        model.structured("test", {}, quick=True)
+        with patch.multiple(settings, llm_provider="local", llm_model="different"):
+            model.structured("test", {}, quick=True)
+        with patch.multiple(settings, llm_provider="local", llm_base_url="https://example.invalid"):
+            model.structured("test", {})
+        self.client.bind.assert_not_called()
+
+    def test_rejects_empty_malformed_non_object_and_truncated_json_without_logging_the_body(self):
+        for content, finish, reason in [("", "stop", "empty"), ("private draft", "stop", "invalid_json"),
+                                        ("[]", "stop", "expected_object"), ("{}", "length", "truncated")]:
+            self.client.invoke.return_value = SimpleNamespace(content=content, response_metadata={"finish_reason": finish})
+            with self.subTest(reason=reason), self.assertLogs(model.logger) as log:
+                with self.assertRaisesRegex(model.StructuredOutputError, reason):
+                    model.structured("private prompt", {"材料": "private body"})
+                self.assertNotIn("private", str(log.output))
