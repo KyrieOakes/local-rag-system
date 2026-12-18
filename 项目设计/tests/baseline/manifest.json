@@ -1,0 +1,454 @@
+{
+  "version": "baseline-v1",
+  "identity": "u1",
+  "space_id": "team_a",
+  "timezone": "Asia/Shanghai",
+  "now": "2026-12-16T12:00:00+08:00",
+  "access": {
+    "u1": [
+      "team_a"
+    ],
+    "u2": [
+      "team_x"
+    ]
+  },
+  "default_dataset": [
+    "A",
+    "B",
+    "C",
+    "D",
+    "X"
+  ],
+  "documents": {
+    "A": {
+      "path": "fixtures/A.md",
+      "version_id": "A1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2026-12-12",
+      "uploaded_at": "2026-12-12T09:00:00+08:00",
+      "kind": "开发日志",
+      "title": "导入重试"
+    },
+    "B": {
+      "path": "fixtures/B.md",
+      "version_id": "B1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2026-12-12",
+      "uploaded_at": "2026-12-13T09:00:00+08:00",
+      "kind": "开发日志",
+      "title": "项目筛选"
+    },
+    "C": {
+      "path": "fixtures/C.md",
+      "version_id": "C1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2026-12-11",
+      "uploaded_at": "2026-12-12T09:00:00+08:00",
+      "kind": "开发日志",
+      "title": "导出修复"
+    },
+    "D": {
+      "path": "fixtures/D.md",
+      "version_id": "D1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2026-12-12",
+      "uploaded_at": "2026-12-12T09:00:00+08:00",
+      "kind": "会议纪要",
+      "title": "性能测试排期",
+      "meeting_id": "meeting_D"
+    },
+    "E": {
+      "path": "fixtures/E.md",
+      "version_id": "E1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2026-12-14",
+      "uploaded_at": "2026-12-14T09:00:00+08:00",
+      "kind": "会议纪要",
+      "title": "上线评审",
+      "meeting_id": "meeting_E"
+    },
+    "F": {
+      "path": "fixtures/F.md",
+      "version_id": "F1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2025-12-12",
+      "uploaded_at": "2025-12-12T09:00:00+08:00",
+      "kind": "开发日志",
+      "title": "旧版回顾"
+    },
+    "X": {
+      "path": "fixtures/X.md",
+      "version_id": "X1",
+      "space_id": "team_x",
+      "author": "u2",
+      "uploaded_by": "u2",
+      "business_date": "2025-12-12",
+      "uploaded_at": "2025-12-12T09:00:00+08:00",
+      "kind": "开发日志",
+      "title": "隔离样例X77"
+    },
+    "G": {
+      "path": "fixtures/G.md",
+      "version_id": "G1",
+      "space_id": "team_a",
+      "author": "u1",
+      "uploaded_by": "u1",
+      "business_date": "2026-12-15",
+      "uploaded_at": "2026-12-15T09:00:00+08:00",
+      "kind": "接口规范",
+      "title": "支付查询"
+    }
+  },
+  "cases": [
+    {
+      "id": "BASE-01",
+      "phase": 1,
+      "action": "按 manifest 手动分批导入默认资料，查看 u1 的 team_a 目录。",
+      "expect": {
+        "visible_ids": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "foreign_visible": false
+      }
+    },
+    {
+      "id": "BASE-02",
+      "phase": 1,
+      "action": "同一批上传 A、B 和人工构造的空文件 empty.txt，观察逐文件结果。",
+      "dataset": [],
+      "expect": {
+        "accepted_ids": [
+          "A",
+          "B"
+        ],
+        "failed_files": [
+          "empty.txt"
+        ]
+      }
+    },
+    {
+      "id": "BASE-03",
+      "phase": 1,
+      "action": "重复上传同一位置、内容和索引配置的 A，检查目录及有效版本。",
+      "dataset": [
+        "A"
+      ],
+      "expect": {
+        "document_count": 1,
+        "active_version": "A1"
+      }
+    },
+    {
+      "id": "BASE-04",
+      "phase": 1,
+      "action": "u1 尝试列出 team_x 内容并打开 X 原件。",
+      "expect": {
+        "foreign_visible": false,
+        "download_allowed": false
+      }
+    },
+    {
+      "id": "BASE-05",
+      "phase": 2,
+      "action": "解析 B 并定位正文，检查原件与片段映射。",
+      "expect": {
+        "source_ids": [
+          "B"
+        ],
+        "version": "B1",
+        "line": 3,
+        "quote": "搜索页已经增加项目筛选，性能测试尚未完成。"
+      }
+    },
+    {
+      "id": "BASE-06",
+      "phase": 2,
+      "action": "替换 A 时注入向量化失败，重启 Worker 后检查有效版本。",
+      "expect": {
+        "active_version": "A1",
+        "partial_index_visible": false
+      }
+    },
+    {
+      "id": "BASE-07",
+      "phase": 2,
+      "action": "倒序返回两个模拟 Embedding 结果，检查索引按输入位置映射。",
+      "dataset": [
+        "A",
+        "B"
+      ],
+      "expect": {
+        "wrong_vector_bindings": 0,
+        "indexed_ids": [
+          "A",
+          "B"
+        ]
+      }
+    },
+    {
+      "id": "BASE-08",
+      "phase": 3,
+      "action": "以 u1 查询『2026 年 12 月 12 日记录的开发日志有哪些？』",
+      "expect": {
+        "matched_ids": [
+          "A",
+          "B"
+        ],
+        "count": 2,
+        "date_field": "business_date"
+      }
+    },
+    {
+      "id": "BASE-09",
+      "phase": 3,
+      "action": "以 u1 查询『2026 年 12 月 12 日我上传了几份开发日志？』",
+      "expect": {
+        "matched_ids": [
+          "A",
+          "C"
+        ],
+        "count": 2,
+        "date_field": "uploaded_at"
+      }
+    },
+    {
+      "id": "BASE-10",
+      "phase": 3,
+      "action": "在 team_a 搜『API-204 沙箱超时』，捕获两路执行与融合候选。",
+      "dataset": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "G",
+        "X"
+      ],
+      "expect": {
+        "keyword_ran": true,
+        "dense_ran": true,
+        "top_document": "G",
+        "foreign_visible": false
+      }
+    },
+    {
+      "id": "BASE-11",
+      "phase": 3,
+      "action": "仅限资料 A 搜『性能测试』，检查两路原始候选都未越界。",
+      "expect": {
+        "keyword_outside_count": 0,
+        "dense_outside_count": 0,
+        "keyword_ran": true,
+        "dense_ran": true
+      }
+    },
+    {
+      "id": "BASE-12",
+      "phase": 3,
+      "action": "对同一组模拟融合结果启用精排并注入超时。",
+      "expect": {
+        "rerank_attempted": true,
+        "rerank_applied": false,
+        "original_order_kept": true
+      }
+    },
+    {
+      "id": "BASE-13",
+      "phase": 4,
+      "action": "发送『谢谢！』。",
+      "expect": {
+        "route": "quick",
+        "llm_calls": 0,
+        "embedding_calls": 0,
+        "retrieval_calls": 0
+      }
+    },
+    {
+      "id": "BASE-14",
+      "phase": 4,
+      "action": "发送『谢谢，顺便查下性能测试的安排』。",
+      "dataset": [
+        "D",
+        "X"
+      ],
+      "expect": {
+        "route": "knowledge",
+        "source_ids": [
+          "D"
+        ]
+      },
+      "audit": "说明下周补充是计划，不写成已完成。"
+    },
+    {
+      "id": "BASE-15",
+      "phase": 4,
+      "action": "发送『我12月12号好像有几个开发文档，都干了些啥？』。",
+      "expect": {
+        "status": "answered",
+        "matched_ids": [
+          "A",
+          "B"
+        ],
+        "read_ids": [
+          "A",
+          "B"
+        ],
+        "source_ids": [
+          "A",
+          "B"
+        ],
+        "quotes_valid": true,
+        "foreign_visible": false
+      },
+      "audit": "须提及单份重试、项目筛选和性能测试尚未完成，不混入导出修复，不询问无权查看的年份。"
+    },
+    {
+      "id": "BASE-16",
+      "phase": 4,
+      "action": "询问『API-204 在沙箱和生产的超时时间分别是多少？』。",
+      "dataset": [
+        "G",
+        "X"
+      ],
+      "expect": {
+        "source_ids": [
+          "G"
+        ],
+        "quotes_valid": true
+      },
+      "audit": "沙箱为 3 秒，生产环境未确定。不得将沙箱参数套用到生产。"
+    },
+    {
+      "id": "BASE-17",
+      "phase": 4,
+      "action": "发送『查 2031 年 2 月 2 日的开发日志』。",
+      "expect": {
+        "status": "no_evidence",
+        "source_ids": []
+      }
+    },
+    {
+      "id": "BASE-18",
+      "phase": 5,
+      "action": "加入 F，再问『12 月 12 日都做了哪些开发？』。",
+      "dataset": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "F",
+        "X"
+      ],
+      "expect": {
+        "status": "clarify",
+        "years": [
+          2025,
+          2026
+        ],
+        "body_reads_before_choice": 0
+      }
+    },
+    {
+      "id": "BASE-19",
+      "phase": 5,
+      "action": "加入 E。询问『讨论性能测试的是哪次会？』，选择 E，再问『为什么顺延？』。",
+      "dataset": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "X"
+      ],
+      "expect": {
+        "first_status": "clarify",
+        "candidate_ids": [
+          "D",
+          "E"
+        ],
+        "followup_source_ids": [
+          "E"
+        ],
+        "quotes_valid": true
+      },
+      "audit": "顺延原因是缺少峰值流量样本。"
+    },
+    {
+      "id": "BASE-20",
+      "phase": 5,
+      "action": "生成 D、E 两个会议选项后删除 E，提交原 E 选项。",
+      "dataset": [
+        "D",
+        "E",
+        "X"
+      ],
+      "expect": {
+        "status": "scope_changed",
+        "stale_content_visible": false
+      }
+    },
+    {
+      "id": "BASE-21",
+      "phase": 5,
+      "action": "限定 A、B 做整体回顾，注入 B 原件读取失败。",
+      "expect": {
+        "status": "partial",
+        "matched": 2,
+        "read": 1,
+        "failed": 1,
+        "source_ids": [
+          "A"
+        ]
+      },
+      "audit": "明确只读到 1/2，不能生成 B 的结论。"
+    },
+    {
+      "id": "BASE-22",
+      "phase": 5,
+      "action": "用户读过 A 后撤销该用户的空间权限，恢复历史并打开旧引用。",
+      "expect": {
+        "download_allowed": false,
+        "stale_content_visible": false
+      }
+    },
+    {
+      "id": "BASE-23",
+      "phase": 4,
+      "action": "用编号 1、3、6 的模拟模型配置刷新列表，选 6 后发下一条查询。",
+      "expect": {
+        "model_ids": [
+          "1",
+          "3",
+          "6"
+        ],
+        "selected_model": "6",
+        "secret_exposed": false
+      }
+    },
+    {
+      "id": "BASE-24",
+      "phase": 5,
+      "action": "新建两个独立会话，用 JSON 与 SSE 分别询问『12 月 12 日的两份开发日志做了什么？』，使用固定模型响应。",
+      "expect": {
+        "same_scope": true,
+        "same_citations": true,
+        "same_status": true,
+        "sse_done_count": 1
+      }
+    }
+  ]
+}

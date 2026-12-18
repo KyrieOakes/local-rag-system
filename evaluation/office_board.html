@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>办公资料评测 · myRAG</title>
+<style>
+:root {
+  color-scheme:light;
+  --ink:#152f32; --muted:#596e71; --line:#dfE7e6; --paper:#fff; --wash:#f4f7f6;
+  --teal:#06725e; --blue:#315da4; --good:#08755c; --bad:#b74b36; --flat:#82959b; --miss:#dda545;
+  font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--wash); font-variant-numeric:tabular-nums
+}
+* {box-sizing:border-box}
+body,p,h1,h2,h3 {margin:0}
+button,select {font:inherit;font-size:13px;color:inherit;border:1px solid var(--line);background:#fff;
+  padding:7px 12px;border-radius:7px;cursor:pointer;min-height:35px}
+:is(select,button):focus-visible {outline:3px solid #a0c8dc;outline-offset:2px}
+[hidden] {display:none!important}
+.wrap {width:min(1250px,94%);margin:auto}
+.flex,.title,.tools,.switch,.mast,.metric,.row {display:flex;align-items:center;gap:10px}
+.title,.mast,.metric,.row {justify-content:space-between}
+.flex,.tools,.title {flex-wrap:wrap}
+header {border-bottom:1px solid var(--line);background:var(--paper)}
+.mast {min-height:60px}
+.mast b {letter-spacing:-.6px;font-size:21px}
+.mast svg {width:29px;height:29px;flex:none}
+.dot {height:7px;width:7px;border-radius:100%;background:var(--teal)}
+.mast p,.desc,p,small,footer {font-size:13px;color:var(--muted)}
+small {font-size:12px}
+h1 {font-size:26px;font-weight:650;letter-spacing:-.5px}
+h2 {font-size:17px;font-weight:650}
+h3 {font-size:14px;font-weight:600}
+h2 + p, h3 + p {margin-top:4px}
+main {padding:24px 0}
+.switch {gap:2px;padding:3px;background:#e4ebea;border-radius:9px}
+.switch button {border:0;color:#416162;background:transparent;font-weight:500;min-height:30px;padding:5px 15px}
+.switch button[aria-pressed=true] {color:#085e50;background:#fff;font-weight:600;box-shadow:0 1px 3px #122c2b16}
+.tools label,.title label {color:var(--muted);font-size:13px}
+.tools select,.title select {margin-left:5px;color:var(--ink)}
+.kpis,.grid,.duo {display:grid;gap:15px;margin-top:15px}
+.kpis {grid-template-columns:repeat(4,minmax(0,1fr))}
+.grid {grid-template-columns:minmax(0,1.62fr) minmax(0,1fr)}
+.duo {grid-template-columns:repeat(2,minmax(0,1fr))}
+.card,.kpis article {background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:19px 21px;min-width:0}
+.kpis article {display:grid;align-content:space-between;gap:4px;min-height:121px}
+.kpis strong {font-size:29px;line-height:1.3;font-weight:640;letter-spacing:-.6px}
+.kpis article:first-child {background:#0d554b;color:white;border-color:#0d554b}
+.kpis article:first-child small {color:#c7e5dd}
+#main[data-track=answer] .kpis article:first-child {background:#284d7f;border-color:#284d7f}
+#meaning {margin-top:11px}
+.plot {overflow-x:auto;overflow-y:hidden;margin-top:8px}
+.plot svg {display:block;width:100%;height:auto}
+.plot text {font-family:inherit;font-size:12px;fill:var(--muted)}
+.plot .value {font-size:13px;font-weight:600;fill:var(--ink)}
+.plot .accent {font-weight:650;fill:var(--teal)}
+.plot .label {font-size:11px}
+.hint {margin-top:10px;font-size:12px}
+.row {margin:13px 0}
+.row strong {font-size:22px;letter-spacing:-.5px}
+.row .change {font-size:14px;font-weight:600}
+.up {color:var(--good)}
+.down {color:var(--bad)}
+.bar {height:9px;display:flex;overflow:hidden;border-radius:9px;background:#edf1f0;margin:15px 0 12px}
+.bar span {display:block;height:100%}
+.legend {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.legend i {width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:5px}
+.legend b {font-size:20px;font-weight:600;display:block}
+.note {padding:12px 14px;background:#f0f5f4;color:#405c57;border-radius:9px;font-size:13px;margin-top:15px}
+.blank {padding:33px 15px;margin-top:16px;border-radius:9px;text-align:center;background:var(--wash)}
+.table {overflow-x:auto}
+table {width:100%;border-collapse:collapse;font-size:13px;margin-top:11px;text-align:right;white-space:nowrap}
+th,td {padding:9px 6px;border-bottom:1px solid #e9eeed}
+tr:last-child td {border:0}
+th {font-size:12px;font-weight:500;color:var(--muted)}
+th:first-child,td:first-child {text-align:left;padding-left:0}
+td:last-child,th:last-child {padding-right:0}
+.metric {gap:8px;justify-content:flex-end}
+.meter {border-radius:4px;height:6px;width:clamp(38px,5vw,80px);background:#e7efee;overflow:hidden}
+.meter i {display:block;height:100%;background:var(--teal)}
+#main[data-track=answer] .meter i {background:var(--blue)}
+.warn {color:#995e10}
+#scale {margin-top:15px}
+#scale .duo > div {padding-top:12px;border-top:1px solid var(--line);min-width:0}
+footer {text-align:center;font-size:12px;margin-top:22px;padding-bottom:8px}
+@media (max-width:1030px) {
+  .grid,.duo {grid-template-columns:minmax(0,1fr)}
+  .kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .card,.kpis article {padding:16px}
+}
+@media (max-width:600px) {
+  .kpis {gap:8px}
+  .mast p,.switch button,small {font-size:11px}
+  .kpis strong {font-size:23px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap mast">
+    <div class="flex">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="#106755"/>
+        <path fill="#b5e4d5" d="M6 8q5-2 10 1v16q-5-3-10-1z"/>
+        <path fill="#fff" d="M17 9q4-3 9-1v16q-5-2-9 1z"/>
+      </svg>
+      <b>myRAG</b><p>办公资料评测</p>
+    </div>
+    <p class="flex"><span class="dot"></span> 本机快照 · office-v1</p>
+  </div>
+</header>
+
+<main class="wrap" id="main">
+  <div class="title">
+    <div><h1>里程碑对照</h1><p>按采集顺序编号，固定集仅作对照，不用于调参。</p></div>
+    <div class="tools">
+      <div role="group" class="switch" aria-label="评测轨道">
+        <button data-track="retrieval">检索</button><button data-track="answer">问答</button>
+      </div>
+      <div role="group" class="switch" aria-label="数据划分">
+        <button data-split="dev">开发集</button><button data-split="fixed">固定集</button>
+      </div>
+      <select id="run" aria-label="查看轮次"></select>
+    </div>
+  </div>
+
+  <div id="missing" class="card blank" hidden>所选轨道和划分尚无测评记录。请切换到已采集的组合。</div>
+  <section id="performance">
+    <div class="kpis" id="kpis" aria-live="polite"></div>
+    <p id="meaning"></p>
+    <div class="grid">
+      <section class="card">
+        <div class="title">
+          <h2>历次表现</h2>
+          <select id="metric" aria-label="质量指标"></select>
+        </div>
+        <div class="plot" id="trend"></div>
+        <p id="trend-note" class="hint"></p>
+      </section>
+      <section class="card">
+        <h2>同题变化</h2>
+        <div id="comparison"></div>
+      </section>
+    </div>
+    <div class="grid">
+      <section class="card">
+        <h2>题型表现</h2>
+        <p>按主任务分组，每题只计一次。缺少分数时保留空缺。</p>
+        <div class="table" id="tasks"></div>
+      </section>
+      <section class="card">
+        <h2>模型用量与费用</h2>
+        <p>仅累计已知值，包含已记录的重试和失败。</p>
+        <div class="table" id="usage"></div>
+        <div class="note" id="check"></div>
+      </section>
+    </div>
+  </section>
+
+  <section id="scale" class="card">
+    <div class="title">
+      <div><h2>资料规模实验</h2><p id="scale-note"></p></div>
+      <div class="tools">
+        <select id="scale-track" aria-label="规模实验轨道"></select>
+        <select id="scale-run" aria-label="规模实验轮次"></select>
+      </div>
+    </div>
+    <div class="duo" id="plots">
+      <div><h3 id="scale-quality"></h3><div class="plot" id="quality-plot"></div></div>
+      <div><h3>请求耗时 P95 · 毫秒</h3><div class="plot" id="delay-plot"></div></div>
+    </div>
+  </section>
+  <footer>office-v1 · 开发集与固定集分开计分 · 独立人工签核待完成 · 本页仅含汇总数字</footer>
+</main>
+
+<script id="board-data" type="application/json">__OFFICE_DATA__</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('board-data').textContent);
+const el = id => document.getElementById(id);
+const tracks = {
+  retrieval: ['recall_at_5','mrr_at_10','document_recall_at_5','document_mrr_at_10'],
+  answer: ['action_correct','document_set_exact','false_clarification']
+};
+const labels = {
+  recall_at_5:'证据 Recall@5', mrr_at_10:'证据 MRR@10',
+  document_recall_at_5:'文件 Recall@5', document_mrr_at_10:'文件 MRR@10',
+  action_correct:'动作匹配率', document_set_exact:'文件集合全等率', false_clarification:'误澄清率'
+};
+const taskNames = {
+  single:'单篇查找', multi:'跨文档', time:'时间范围', fuzzy:'模糊回忆', conflict:'资料分歧',
+  summary:'范围总结', absent:'缺少证据', access:'权限边界'
+};
+const usageNames = {
+  calls:'调用次数', input_tokens:'输入 Token', output_tokens:'输出 Token',
+  estimated_cny:'标价估算（元）', charged_cny:'账单实扣（元）'
+};
+const formats = {
+  count:new Intl.NumberFormat('zh-CN'),
+  cost:new Intl.NumberFormat('zh-CN',{maximumSignificantDigits:9}),
+  ms:new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1})
+};
+const measured = number => Number.isFinite(number);
+const quantity = (number, kind='count') => measured(number) ? formats[kind].format(number) : '未测';
+const delay = value => measured(value) ? quantity(value,'ms') + ' ms' : '未测';
+const ratio = (m) => m?.eligible ? m.n + ' / ' + m.eligible : '不适用';
+const mrr = key => key.includes('mrr');
+const score = (value, key) => !measured(value) ? '未测' : mrr(key) ? value.toFixed(3) : (100*value).toFixed(1)+'%';
+const label = run => 'M'+data.stages[run-1]+' · 第 '+run+' 轮';
+const option = (value,text) => '<option value="'+value+'">'+text+'</option>';
+const initial = Object.keys(data.series).find(k=>!k.startsWith('scale-')) || 'dev-retrieval';
+let [split,track] = initial.split('-');
+const entries = () => data.series[split+'-'+track] || [];
+const green = '#08745f', blue = '#355fa7';
+
+// 每个位置保留原分母。缺失只留空点，绝不跨过去连线。
+function plot(id, points, kind, color) {
+  const width = Math.max(530, points.length*102+75);
+  const top=32, bottom=160, first=60, last=width-49;
+  const xs = points.map((_,i) => points.length===1 ? width/2 : first+i*(last-first)/(points.length-1));
+  const ms = kind==='latency';
+  const show = v => ms ? quantity(v,'ms') : score(v,kind);
+  const max = ms ? Math.max(1,Math.ceil(Math.max(0,...points.map(p=>p.value||0))*1.06/4)*4) : 1;
+  const y = v => bottom-(bottom-top)*v/max;
+  const text = (x,h,v,cl='',align='middle') => '<text x="'+x+'" y="'+h+'" text-anchor="'+align+'" class="'+cl+'">'+v+'</text>';
+  const desc = points.map(p=>p.name+' '+show(p.value)+'，'+p.den).join('、');
+  let svg = '<svg viewBox="0 0 '+width+' 210" style="min-width:'+width+'px" role="img" aria-label="'+desc+'">';
+  for (let j=0;j<=4;j++) {
+    const value=max*j/4;
+    svg+='<line x1="51" x2="'+(width-12)+'" y1="'+y(value)+'" y2="'+y(value)+'" stroke="#e5eceb"/>';
+    const tick = ms ? quantity(value) : mrr(kind) ? String(value) : Math.round(value*100)+'%';
+    svg+=text(44,y(value)+4,tick,'label','end');
+  }
+  points.forEach((p,i)=>{
+    const x=xs[i], valid=measured(p.value), prev=points[i-1];
+    if (valid && prev && measured(prev.value)) {
+      svg+='<line x1="'+xs[i-1]+'" x2="'+x+'" y1="'+y(prev.value)+'" y2="'+y(p.value)+'" stroke="'+color+'" stroke-width="2.5"/>';
+    }
+  });
+  points.forEach((p,i)=>{
+    const x=xs[i], valid=measured(p.value), h=valid ? y(p.value) : (top+bottom)/2;
+    if (valid) {
+      if (p.active) svg+='<circle cx="'+x+'" cy="'+h+'" r="11" fill="'+color+'" opacity=".13"/>';
+      svg+='<circle cx="'+x+'" cy="'+h+'" r="'+(p.active ? 5 : 4)+'" fill="'+color+'" stroke="white" stroke-width="1.5"/>';
+    }
+    svg+=text(x,h-13,show(p.value),valid?'value':'');
+    svg+=text(x,182,p.name,p.active?'accent':'')+text(x,201,p.den,'label');
+  });
+  el(id).innerHTML=svg+'</svg>';
+}
+
+function card(title,value,note) {
+  return '<article><small>'+title+'</small><strong>'+value+'</strong><small>'+note+'</small></article>';
+}
+
+function comparison(p,key) {
+  const pair=p.pair, m=pair?.metrics[key];
+  if (!pair) return '<p class="blank">这是本轨道的首轮记录。<br>尚无前一轮可配对。</p>';
+  const overview='<p>'+label(pair.before)+' → '+label(p.run)+' · 双侧成功 '+pair.paired_ok+' 题</p>';
+  if (!m?.eligible) return overview+'<p class="blank">该指标不适用。</p>';
+  const direction=key==='false_clarification'?-1:1;
+  const gain=direction*m.delta;
+  const delta=!measured(m.delta) ? '未测' : (m.delta>0?'+':'') +
+    (mrr(key) ? m.delta.toFixed(3) : (100*m.delta).toFixed(2)+' 个百分点');
+  const groups=[['improved','改善','good'],['regressed','退步','bad'],['unchanged','不变','flat'],['unmeasured','缺测','miss']];
+  const bars=groups.map(([field,,color])=>'<span style="background:var(--'+color+');width:'+m[field]*100/m.eligible+'%"></span>').join('');
+  const counts=groups.map(([field,title,color])=>'<div><small><i style="background:var(--'+color+')"></i>'+title+'</small><b>'+m[field]+'</b></div>').join('');
+  const line=m.paired ? score(m.before,key)+' → '+score(m.after,key) : '无有效配对';
+  return overview+'<div class="row"><strong>'+line+'</strong><span class="change '+(gain>0?'up':gain<0?'down':'')+'">'+delta+'</span></div>'+
+    '<div class="bar">'+bars+'</div><div class="legend">'+counts+'</div>'+
+    '<p class="hint">同题配对 '+m.paired+' / '+m.eligible+'。两次均有分数才计入均值，单侧缺失归为缺测。</p>';
+}
+
+function table(headings,body) {
+  return '<table><thead><tr>'+headings.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table>';
+}
+
+function tasks(point,key) {
+  const rows=Object.entries(point.tasks).map(([name,t])=>{
+    const m=t.metrics[key], v=m?.mean;
+    const bar=measured(v)?'<span class="meter"><i style="width:'+v*100+'%"></i></span>':'';
+    return '<tr><td>'+taskNames[name]+'</td><td><div class="metric">'+bar+
+      (m ? score(v,key):'不适用')+'</div></td><td>'+ratio(m)+'</td><td>'+delay(t.latency_ms.p95)+
+      '</td><td>'+t.status.failed+' / '+t.status.untested+'</td></tr>';
+  }).join('');
+  return table(['题型',labels[key],'计分 / 适用','P95','失败 / 漏跑'],rows);
+}
+
+function usage(point) {
+  const rows=Object.entries(usageNames).map(([key,title])=>{
+    const m=point.metrics[key];
+    const amount=measured(m.sum)?quantity(m.sum,key.endsWith('cny')?'cost':'count'):'未知';
+    return '<tr><td>'+title+'</td><td>'+amount+'</td><td>'+ratio(m)+'</td></tr>';
+  }).join('');
+  return table(['项目','已知合计','已知 / 适用'],rows);
+}
+
+function draw() {
+  const points=entries(), p=points.find(q=>q.run===Number(el('run').value));
+  if (!p) return;
+  const key=el('metric').value, m=p.metrics[key];
+  const {ok,failed,untested}=p.status, count=ok+failed+untested;
+  const ms=p.latency_ms, calls=p.metrics.calls;
+  el('kpis').innerHTML=card(labels[key],m ? score(m.mean,key) : '不适用','计分 / 适用　'+ratio(m))+
+    card('执行成功 / 应跑',ok+' / '+count,'失败 '+failed+'　漏跑 '+untested)+
+    card('请求耗时 P95',delay(ms.p95),'P50 '+delay(ms.p50)+' · '+ratio(ms))+
+    card('模型调用次数',quantity(calls.sum),'已知用量题数　'+ratio(calls));
+  el('meaning').textContent=track==='retrieval'
+    ? '仅统计检索适用题。证据按原文区间核对，文件按文档标识去重。前五名覆盖看 Recall@5，前十名首个命中的排序看 MRR@10。'
+    : '问答覆盖本划分全部题。动作匹配只判断回答、列举、拒答、澄清或拒绝访问的选择，不能证明内容正确。';
+  plot('trend',points.map(q=>({name:label(q.run),value:q.metrics[key]?.mean,den:ratio(q.metrics[key]),active:q.run===p.run})),key,track==='retrieval'?green:blue);
+  el('trend-note').textContent='本图按每轮有分数的题目计算，横轴下方为计分题数 / 适用题数。'+(key==='false_clarification'?'误澄清率越低越好。':'');
+  el('comparison').innerHTML=comparison(p,key);
+  el('tasks').innerHTML=tasks(p,key);
+  el('usage').innerHTML=usage(p);
+  const review=p.metrics.answer_correct;
+  el('check').textContent=(review ? '答案明确复核 '+review.reviewed+' / '+review.eligible+' 题。未复核的内容不作质量判断。' : '')+
+    '请求耗时含已记录的失败请求。标价估算与账单实扣分别统计，未知金额不作零元处理。';
+}
+
+function choose() {
+  const points=entries();
+  el('main').dataset.track=track;
+  document.querySelectorAll('button[data-track]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.track===track));
+  document.querySelectorAll('button[data-split]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.split===split));
+  el('missing').hidden=!!points.length;
+  el('performance').hidden=!points.length;
+  el('run').disabled=!points.length;
+  el('run').innerHTML=points.map(p=>option(p.run,label(p.run))).join('') || option('','未测');
+  el('metric').innerHTML=tracks[track].map(k=>option(k,labels[k])).join('');
+  if (points.length) el('run').value=points.at(-1).run;
+  draw();
+}
+
+const sizes=[100,250,500,1000];
+function scaled(size,kind) { return data.series['scale-'+size+'-'+kind]||[]; }
+function scale() {
+  const kind=el('scale-track').value, run=Number(el('scale-run').value);
+  if (!kind || !run) return;
+  const primary=tracks[kind][0];
+  const points=sizes.map(size=>scaled(size,kind).find(p=>p.run===run));
+  const datum=(metric,i,value)=>({name:quantity(sizes[i])+' 份',value,den:metric?ratio(metric):'未测'});
+  el('scale-quality').textContent=labels[primary];
+  plot('quality-plot',points.map((p,i)=>datum(p?.metrics[primary],i,p?.metrics[primary]?.mean)),primary,green);
+  plot('delay-plot',points.map((p,i)=>datum(p?.latency_ms,i,p?.latency_ms.p95)),'latency',blue);
+}
+
+function selectScale() {
+  const kind=el('scale-track').value;
+  const runs=[...new Set(sizes.flatMap(size=>scaled(size,kind).map(p=>p.run)))].sort((a,b)=>a-b);
+  el('scale-run').innerHTML=runs.map(r=>option(r,label(r))).join('');
+  el('scale-run').hidden=!runs.length;
+  el('plots').hidden=!runs.length;
+  el('scale-note').textContent=runs.length
+    ? '仅开发集。同一轮各档复用相同选题，档间不相加。横轴下方列出实测 / 适用题数，未测档位留空。'
+    : '未提供开发集规模实验记录。';
+  if (runs.length) {
+    el('scale-run').value=runs.at(-1);
+    scale();
+  }
+}
+
+document.querySelectorAll('button[data-track]').forEach(b=>b.addEventListener('click',()=>{track=b.dataset.track;choose();}));
+document.querySelectorAll('button[data-split]').forEach(b=>b.addEventListener('click',()=>{split=b.dataset.split;choose();}));
+el('run').addEventListener('change',draw);
+el('metric').addEventListener('change',draw);
+el('scale-track').innerHTML=Object.keys(tracks).filter(k=>sizes.some(s=>scaled(s,k).length))
+  .map(k=>option(k,k==='retrieval'?'开发集 · 检索':'开发集 · 问答')).join('');
+el('scale-track').hidden=!el('scale-track').options.length;
+el('scale-track').addEventListener('change',selectScale);
+el('scale-run').addEventListener('change',scale);
+choose();
+selectScale();
+</script>
+</body>
+</html>

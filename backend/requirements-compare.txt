@@ -1,0 +1,5 @@
+# 仅用于本地 Word 转换对照，不进入服务的解析路径。
+-r requirements-dev.txt
+docling==2.130.0
+docling-core==2.96.0
+docling-parse==7.21.0

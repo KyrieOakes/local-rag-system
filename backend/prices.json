@@ -1,0 +1,12 @@
+{
+  "version": "2026-12-17-v2",
+  "unit": "CNY_per_million_tokens",
+  "rates": [
+    {"provider":"deepseek","market":"cn","model":"deepseek-flash","period":"peak","input":"2","output":"8","cache":"0.04","source":"https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"},
+    {"provider":"deepseek","market":"cn","model":"deepseek-flash","period":"off_peak","input":"1","output":"4","cache":"0.02","source":"https://api-docs.deepseek.com/zh-cn/quick_start/pricing/"},
+    {"provider":"bailian","market":"cn-beijing","model":"text-embedding-v4","input":"0.50","output":"0","source":"https://help.aliyun.com/zh/model-studio/embedding-interfaces-compatible-with-openai/"},
+    {"provider":"bailian","market":"cn-beijing","model":"qwen3.7-plus","max_input":262144,"input":"2","output":"8","cache":"0.4","source":"https://help.aliyun.com/zh/model-studio/qwen3-7-plus"},
+    {"provider":"bailian","market":"cn-beijing","model":"qwen3.7-plus","max_input":1000000,"input":"6","output":"24","cache":"1.2","source":"https://help.aliyun.com/zh/model-studio/qwen3-7-plus"},
+    {"provider":"siliconflow","market":"cn","model":"BAAI/bge-reranker-v2-m3","input":"0","output":"0","source":"2026-12-16 用户提供的硅基流动在线推理模型卡，仅适用于此非 Pro 型号"}
+  ]
+}

@@ -1,0 +1,22 @@
+fastapi==0.136.1
+httpx==0.28.1
+langgraph==1.1.9
+langsmith==0.8.3
+langgraph-checkpoint==4.0.3
+langgraph-checkpoint-postgres==3.0.5
+psycopg-pool==3.3.4
+psycopg[binary]==3.3.10
+pydantic==2.13.4
+python-dotenv==1.2.2
+python-multipart==0.0.26
+uvicorn==0.46.0
+
+# M5 本机读取、按需绘制与 OCR，模型随固定版本的 RapidOCR 包提供
+defusedxml==0.7.1
+pypdf==6.10.2
+Pillow==12.2.0
+pypdfium2==5.15.2
+numpy==2.4.4
+opencv-python-headless==5.1.0.95
+rapidocr==3.10.1
+onnxruntime==1.32.0

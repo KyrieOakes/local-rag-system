@@ -1,0 +1,223 @@
+{
+  "version": "parse-v1",
+  "cases": [
+    {
+      "id": "PARSE-01",
+      "milestone": "M2",
+      "path": "fixtures/PARSE-01.md",
+      "expect": {
+        "headings": [
+          {"line": 1, "level": 1, "text": "青禾项目开发日志"},
+          {"line": 3, "level": 2, "text": "12 月 12 日上传重试"},
+          {"line": 8, "level": 3, "text": "重试配置"},
+          {"line": 15, "level": 2, "text": "12 月 13 日回访"}
+        ],
+        "list": [
+          {"line": 5, "text": "已支持单个文件重试。"},
+          {"line": 6, "text": "并发替换尚未测试。"}
+        ],
+        "code": {"lines": [10, 13], "language": "python", "text": "# 保留已成功的文件\nretry_limit = 3"},
+        "paragraph": {"line": 17, "text": "复测时只重传了失败的 2 份文件。"}
+      }
+    },
+    {
+      "id": "PARSE-02",
+      "milestone": "M2",
+      "path": "fixtures/PARSE-02.txt",
+      "expect": {
+        "encoding": "utf-8-sig",
+        "line_endings": ["CRLF", "LF", "CR", "CRLF", "LF", "CRLF"],
+        "paragraphs": [
+          {"lines": [1, 1], "text": "青禾项目值班交接"},
+          {"lines": [3, 4], "text": "2026-12-12 已收到 15 台终端。\n其中 2 台尚未通电检测。"},
+          {"lines": [6, 6], "text": "次日只复核待检设备。"}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-03",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-03.pdf",
+      "expect": {
+        "ocr_calls": 0,
+        "pages": [
+          {"page": 1, "route": "native", "text": [
+            "星桥联调记录",
+            "2026 年 12 月 11 日",
+            "接口 API-204 已完成沙箱联调。",
+            "沙箱超时时间为 3.5 秒，单次载荷上限为 12 MB。",
+            "生产环境尚未确认，不得直接套用沙箱参数。"
+          ]}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-04",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-04.pdf",
+      "expect": {
+        "pages": [
+          {"page": 1, "route": "page_ocr", "folio": "第 1 页", "text": [
+            "北仓设备签收单",
+            "签收日期 2026-12-12",
+            "到货 36 台，已签收 31 台。",
+            "另有 5 台包装破损，尚未签收。"
+          ], "anchor": {"text": "另有 5 台包装破损，尚未签收。", "bbox": [0.098, 0.384, 0.607, 0.415]}}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-05",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-05.pdf",
+      "expect": {
+        "pages": [
+          {"page": 1, "route": "native", "text": [
+            "星桥项目交付纪要",
+            "2026 年 12 月 14 日",
+            "交付计划包含 24 台演示终端。",
+            "仓库按到货清单核验设备，测试组另行记录通电结果。"
+          ]},
+          {"page": 2, "route": "page_ocr", "text": [
+            "星桥仓库收货记录",
+            "2026-12-15 第三库区",
+            "应收 24 台，实收 22 台。",
+            "未到货的 2 台已通知补发。"
+          ]},
+          {"page": 3, "route": "region_ocr", "text": [
+            "星桥项目复核意见",
+            "2026 年 12 月 16 日",
+            "测试组已对到货终端完成通电检查。",
+            "终端检测台账",
+            "批号 XQ-714",
+            "通过 19 台，待复核 3 台。",
+            "待复核设备不得交付。"
+          ], "image": {"lines": [4, 6], "bbox": [0.1, 0.35, 0.9, 0.57]}}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-06",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-06.pdf",
+      "expect": {
+        "pages": [
+          {"page": 1, "route": "native", "title": "青禾巡检周报", "columns": [
+            ["北区巡检", "本周抽查 18 台终端。", "发现 2 台连接不稳定。", "下周更换北区线缆。"],
+            ["南区巡检", "本周抽查 27 台终端。", "未发现连接异常。", "下周复核南区供电。"]
+          ]}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-07",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-07.pdf",
+      "expect": {
+        "pages": [
+          {"page": 1, "route": "native", "title": "青禾设备采购清单", "table": [
+            ["项目", "数量（套）", "单价（元）", "金额（元）"],
+            ["联调终端", "3", "1,280.00", "3,840.00"],
+            ["转接组件", "2", "245.50", "491.00"],
+            ["合计", "5", "", "4,331.00"]
+          ], "note": "合计金额含税，尚未付款。"}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-08",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-08.docx",
+      "expect": {
+        "blocks": [
+          {"paragraph": 1, "type": "heading", "level": 1, "text": "青禾项目验收纪要"},
+          {"paragraph": 2, "type": "paragraph", "text": "12 月 16 日，验收组逐项复核了两处库区的设备。"},
+          {"table": 1, "type": "table", "rows": [
+            ["库区", "送检数量（台）", "通过数量（台）"],
+            ["北仓", "36", "31"],
+            ["南仓", "18", "18"]
+          ]},
+          {"paragraph": 3, "type": "paragraph", "text": "仓库管理员附上了北仓异常工单的截图。"},
+          {"paragraph": 4, "type": "region_ocr", "text": ["设备工单记录", "工单 QH-052", "待补发 5 台，尚未结案。"]},
+          {"paragraph": 5, "type": "paragraph", "text": "补发设备验收通过后再关闭本批次。"}
+        ]
+      }
+    },
+    {
+      "id": "PARSE-09",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-09.png",
+      "expect": {
+        "size_px": [1400, 920],
+        "deskew_clockwise_degrees": 7,
+        "text": ["东仓调拨记录", "调拨单 DB-781", "发出 72 件，签收 68 件。", "余下 4 件未签收。"],
+        "anchor": {"text": "余下 4 件未签收。", "bbox": [0.167, 0.717, 0.458, 0.822]}
+      }
+    },
+    {
+      "id": "PARSE-10",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-10.jpg",
+      "expect": {
+        "size_px": [1400, 920],
+        "text": ["青禾费用复核单", "申请编号 FY-082", "申请金额 8,601.80 元", "复核未通过，不得付款。"],
+        "critical": ["8,601.80 元", "未通过", "不得付款"],
+        "on_missing_line_or_unreliable_value": "needs_review"
+      }
+    },
+    {
+      "id": "PARSE-11",
+      "milestone": "M5",
+      "path": "fixtures/PARSE-11.pdf",
+      "expect": {
+        "page_count": 100,
+        "page_text": ["青禾归档清册", "归档编号 {id}", "本页仅记录第 {page} 批的归档状态。", "归档完成，抽检尚未开始。", "第 {page} 页"],
+        "page_ids": [
+          "QH-001", "QH-002", "QH-003", "QH-004", "QH-005", "QH-006", "QH-007", "QH-008", "QH-009", "QH-010",
+          "QH-011", "QH-012", "QH-013", "QH-014", "QH-015", "QH-016", "QH-017", "QH-018", "QH-019", "QH-020",
+          "QH-021", "QH-022", "QH-023", "QH-024", "QH-025", "QH-026", "QH-027", "QH-028", "QH-029", "QH-030",
+          "QH-031", "QH-032", "QH-033", "QH-034", "QH-035", "QH-036", "QH-037", "QH-038", "QH-039", "QH-040",
+          "QH-041", "QH-042", "QH-043", "QH-044", "QH-045", "QH-046", "QH-047", "QH-048", "QH-049", "QH-050",
+          "QH-051", "QH-052", "QH-053", "QH-054", "QH-055", "QH-056", "QH-057", "QH-058", "QH-059", "QH-060",
+          "QH-061", "QH-062", "QH-063", "QH-064", "QH-065", "QH-066", "QH-067", "QH-068", "QH-069", "QH-070",
+          "QH-071", "QH-072", "QH-073", "QH-074", "QH-075", "QH-076", "QH-077", "QH-078", "QH-079", "QH-080",
+          "QH-081", "QH-082", "QH-083", "QH-084", "QH-085", "QH-086", "QH-087", "QH-088", "QH-089", "QH-090",
+          "QH-091", "QH-092", "QH-093", "QH-094", "QH-095", "QH-096", "QH-097", "QH-098", "QH-099", "QH-100"
+        ],
+        "record_metrics": ["elapsed_ms", "peak_rss_bytes"]
+      }
+    },
+    {
+      "id": "PARSE-12",
+      "milestone": "M2",
+      "path": "fixtures/PARSE-12",
+      "expect": {
+        "files": {
+          "01.txt": "交接记录 01，北仓完成入库。",
+          "02.txt": "交接记录 02，南仓等待复核。",
+          "03.txt": "交接记录 03，北仓归档完成。",
+          "04.txt": "交接记录 04，南仓已复核。",
+          "05.txt": "交接记录 05，东仓移交钥匙。",
+          "06.txt": "交接记录 06，东仓清点完毕。",
+          "07.txt": "交接记录 07，西仓已签收。",
+          "08.txt": null,
+          "09.txt": "交接记录 09，南仓清册已送达。",
+          "10.txt": "交接记录 10，北仓开始复点。",
+          "11.txt": "交接记录 11，西仓完成入库。",
+          "12.txt": "交接记录 12，东仓关闭工单。",
+          "13.txt": "交接记录 13，西仓复核未完成。",
+          "14.txt": "交接记录 14，东仓开始抽查。",
+          "15.txt": "交接记录 15，南仓完成出库。",
+          "16.txt": "交接记录 16，西仓收到补件。",
+          "17.txt": "交接记录 17，北仓提交清单。",
+          "18.txt": "交接记录 18，西仓等待签字。",
+          "19.txt": "交接记录 19，东仓抽查完成。",
+          "20.txt": "交接记录 20，交班完成。"
+        },
+        "failed_files": ["08.txt"],
+        "completed_count": 19,
+        "duplicate_imports_after_retry": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,281 @@
+/* 桌面聊天区。工具栏与输入框保持可见，只有消息列表和原件独立滚动。 */
+main.query-home { grid-row: 1 / -1; padding: 0; overflow: hidden; min-width: 0 }
+.query-home > .notice { position: absolute; inset: 68px 20px auto; z-index: 3 }
+.query-panel { display: flex; height: 100%; position: relative }
+.chat-column { min-width: 0; flex: 1; display: flex; flex-direction: column; container-type: inline-size; padding-top: 72px }
+.model-switch {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 210px;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+  padding: 7px 10px 7px 12px;
+  border-radius: 18px;
+  background: var(--fog);
+  color: #324d45;
+}
+.model-switch span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.model-switch:hover { background: var(--mint); color: var(--pine) }
+.model-switch:has(select:disabled) { opacity: .6 }
+.model-switch:focus-within { outline: 2px solid #87b5a8 }
+.model-switch svg { flex: none; width: 14px; height: 14px; color: var(--muted) }
+.model-switch select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; padding: 0 }
+.chat-bottom {
+  width: min(720px, 100% - 64px);
+  margin-inline: auto;
+  position: relative;
+}
+.query-panel:not(.chatting) .chat-bottom { margin: auto; transform: translateY(-6vh) }
+.welcome { display: flex; align-items: center; flex-direction: column; gap: 18px; margin-bottom: 32px }
+.welcome img { width: 60px }
+.welcome h1 { font-size: 30px; line-height: 1.4; letter-spacing: -.6px; font-weight: 600 }
+.chat-form { position: relative }
+.composer {
+  background: white;
+  border: 1px solid #d5e1de;
+  border-radius: 20px;
+  box-shadow: 0 4px 16px #153a310a, 0 1px 4px #153a3107;
+  padding: 17px 15px 13px;
+  transition: border-color 150ms, box-shadow 150ms;
+}
+.composer:focus-within { border-color: #91b9af; box-shadow: 0 4px 16px #133a2b0e, 0 0 0 2px #10675508 }
+.composer textarea {
+  display: block;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  line-height: 26px;
+  outline: none;
+  resize: none;
+  padding: 0 6px;
+  min-height: 50px;
+  max-height: min(18dvh, 180px);
+}
+.composer textarea::placeholder { color: #8b9895 }
+.composer-controls { gap: 10px; margin-top: 7px }
+.composer-controls .icon { color: #435b55; border-radius: 50%; height: 34px; width: 34px }
+.composer-controls .upload-toggle { border: 1px solid #dbe5e2; color: #344944 }
+.upload-toggle svg { height: 20px; width: 20px }
+.composer-controls [aria-expanded=true], .filter-toggle:hover { color: var(--pine); background: var(--mint) }
+.filter-toggle { color: #3b504a; font-size: 13px; gap: 7px; padding: 7px 9px; border-radius: 9px }
+.filter-toggle svg:last-child { width: 14px; height: 14px; color: var(--muted) }
+.settings-toggle svg { width: 19px; height: 19px }
+.send {
+  width: 36px; height: 36px; flex: none; border-radius: 50%;
+  background: var(--pine); color: white; transition: transform 100ms, background-color 150ms;
+}
+.send:disabled { opacity: 1; background: #397e6e }
+.send svg { width: 22px; height: 22px; stroke-width: 2.2 }
+.send[type=button] { width: auto; padding: 0 13px; gap: 6px; border-radius: 20px; font-size: 13px }
+.send[type=button] svg { fill: white; width: 13px; height: 13px }
+.send:hover:enabled { background: #095346 }
+.send:active:enabled { transform: scale(.97) }
+.example-questions { display: flex; gap: 12px; margin-top: 22px; justify-content: center; flex-wrap: wrap }
+.example-questions button {
+  border: 1px solid var(--line); border-radius: 99px; padding: 8px 15px;
+  font-weight: 400; color: #506460; font-size: 13px; gap: 7px;
+}
+.example-questions svg { color: var(--pine); width: 16px; height: 16px }
+.example-questions button:hover, .citation:hover { background: var(--mint); color: var(--pine) }
+.chat-column > .model-hint {
+  font-size: 12px; line-height: 18px; flex: none; color: #748580; display: flex;
+  gap: 6px; align-items: center; text-align: center; justify-content: center;
+  margin: 14px 18px 19px;
+}
+.chat-column > .model-hint svg { width: 14px; height: 14px }
+.scope-summary { font-size: 12px; color: var(--pine); padding: 0 6px 8px; flex-wrap: wrap; overflow-wrap: anywhere; max-height: 10vh; overflow: auto }
+.scope-summary span { background: var(--mint); padding: 2px 6px; border-radius: 5px }
+.composer-menu {
+  position: absolute; z-index: 3; bottom: 58px; left: 12px;
+  width: min(540px, 100% - 24px); padding: 16px 18px;
+  border: 1px solid var(--line); border-radius: 15px; font-size: 13px;
+  background: white; box-shadow: 0 6px 25px #193b3214, 0 1px 5px #193b320a;
+  overflow: auto; max-height: min(var(--room, 45dvh), 435px); animation: up 150ms ease-out;
+}
+.chatting .composer-menu { max-height: min(var(--room, 64dvh), 475px) }
+.scope-options .actions:first-child { margin-bottom: 10px }
+.scope-options .actions:last-child {
+  position: sticky; bottom: -16px; padding: 8px 0 12px;
+  margin-bottom: -16px; border-top: 1px solid var(--line); background: white;
+}
+.scope-options .notice { padding: 8px 10px; margin-bottom: 10px }
+@media (max-height: 720px) {
+  .scope-options { padding-top: 8px }
+  .scope-options .search-filters { gap: 8px }
+  .scope-options .actions:first-child { margin-bottom: 5px }
+  .scope-options .actions:last-child { margin-top: 6px }
+}
+.scope-options .actions:last-child { margin-top: 13px }
+.scope-options .source-list { max-height: 160px; overflow-y: auto }
+.advanced { width: min(318px, 100% - 24px); left: auto; right: 12px }
+.advanced .rerank-choice { margin-bottom: 3px }
+.advanced label { width: 100%; display: flex; align-items: center; gap: 7px; margin: 14px 0 5px }
+.advanced .rerank-choice label { margin: 0; justify-content: space-between }
+.advanced input { accent-color: var(--pine); margin: 0 }
+.upload-menu { width: 175px; padding: 6px }
+.upload-menu .actions { display: grid; gap: 0 }
+.upload-menu button { justify-content: flex-start; font-weight: 400; background: white; border: none; box-shadow: none; color: inherit }
+.upload-menu button:hover:enabled { color: var(--pine); background: var(--fog) }
+.comparison { position: relative; max-height: 33dvh; overflow: auto }
+.comparison .icon { position: absolute; top: 5px; right: 6px }
+.comparison .batch-actions { padding-right: 42px }
+.comparison .actions { margin-top: 10px; flex-wrap: wrap }
+.comparison select { max-width: min(100%, 210px) }
+.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; scrollbar-width: thin; scrollbar-color: #cddcd7 transparent }
+.thread { width: min(760px, 100% - 64px); margin: 0 auto; padding-top: 16px; overflow-wrap: anywhere }
+.chatting .chat-bottom { margin: 0 auto; flex: none; padding-top: 10px }
+.chatting .composer textarea { min-height: 32px }
+.scroll-latest { position: absolute; top: -34px; left: calc(50% - 16px); background: white; border: 1px solid var(--line); border-radius: 50%; box-shadow: 0 2px 6px #173b3212 }
+.asked, .past-turn { padding: 0 0 32px }
+.asked-question { justify-content: flex-end; margin-bottom: 26px }
+.asked-question h3 {
+  font-weight: 400; font-size: 16px; line-height: 26px; max-width: 85%; padding: 10px 17px;
+  border-radius: 18px; background: #eef5f2; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.query-progress { margin-bottom: 15px }
+.answer-title { flex-wrap: wrap; margin-top: 0 }
+.answer-title strong { order: -1; display: flex; align-items: center; gap: 8px }
+.answer-title strong::before { content: ''; width: 21px; height: 21px; background: url(/mark.svg) no-repeat center / contain }
+.answer-title .link { order: -1 }
+.answer-message { flex-basis: 100% }
+.answer-scope { color: var(--muted); margin-top: 7px; font-size: 12px }
+.answer-view[data-state="answered"] .answer-notes {
+  background: transparent; color: #586e68; border-left: 2px solid #c9dfd7;
+  border-radius: 0; padding: 1px 0 1px 12px; gap: 4px 12px;
+}
+.answer-view .judge-outcome { margin: 12px 0 6px }
+.answer-view .judge-outcome > span { background: transparent; color: var(--muted); padding: 0 }
+.answer-view .claims { margin: 12px 0 }
+.answer-view .answer-coverage { margin: 6px 0 10px }
+.reader-loading { align-self: flex-start; padding: 22px }
+.reader-slot .file-head .grow { min-width: 160px }
+.answer-coverage { font-size: 12px; gap: 6px 14px }
+.answer-files > div { flex-wrap: wrap }
+.answer-files > div .grow { min-width: 100px }
+.answer-sources .link { flex: none }
+.answer-sources .grow > strong { white-space: normal }
+.follow { margin: 14px 0 0; color: var(--muted) }
+.citation { border-radius: 7px; background: var(--mint); font-weight: 550 }
+.citation:hover { background: var(--pine); color: white }
+.markdown { color: #192b29; font-size: 16px; line-height: 28px }
+.markdown p { color: inherit; margin: 0 0 8px; white-space: pre-wrap }
+.markdown p:last-of-type:last-child, .claim > p:last-of-type:has(+ .citation) { display: inline }
+.markdown :is(h1, h2, h3, h4) { font-size: 18px; line-height: 28px; margin: 12px 0 5px; white-space: normal }
+.markdown ul, .markdown ol { padding-left: 24px; margin: 6px 0 }
+.markdown pre, .markdown code { background: var(--fog); border-radius: 6px; font-size: 14px }
+.markdown pre { padding: 12px; overflow: auto }
+.markdown code { padding: 2px 4px }
+.markdown blockquote { margin: 10px 0; padding-left: 16px; border-left: 3px solid #accfc4 }
+.markdown-table { overflow: auto; margin: 12px 0; border-block: 1px solid var(--line) }
+.markdown table { table-layout: auto; font-size: 15px; line-height: 26px; color: inherit }
+.markdown :is(th,td) { width: auto; min-width: 92px; height: auto; font-size: inherit; padding: 8px 10px; white-space: normal }
+.answer-sources details::details-content { block-size: 0; overflow: clip; transition: block-size 180ms ease, content-visibility 180ms allow-discrete; interpolate-size: allow-keywords }
+.answer-sources details[open]::details-content { block-size: auto }
+.answer-sources details[open] .evidence-list { animation: up 180ms ease }
+.reader-slot { display: none }
+.workspace:has(.reader-slot.open) .chat-account { right: clamp(330px, (100% - var(--rail)) * .42, 660px) }
+.reader-slot.open {
+  display: flex; flex: none; width: clamp(330px, 42%, 660px);
+  border-left: 1px solid var(--line); background: white; position: relative; z-index: 3;
+  animation: slide-reader 220ms ease-out;
+}
+@keyframes slide-reader { from { opacity: 0; transform: translateX(22px) } }
+.reader-slot .preview.docked { display: flex; flex-direction: column; min-width: 0; width: 100%; height: 100%; border-radius: 0 }
+.reader-slot .dialog-heading { padding: 17px 20px }
+.reader-slot .file-head { padding-inline: 20px; flex-wrap: wrap }
+.reader-slot .file-head h3, .reader-slot .file-head small { white-space: normal; overflow-wrap: anywhere }
+.reader-slot .file-head .secondary { padding-inline: 10px; font-size: 13px }
+.reader-slot .office-toolbar { flex-wrap: wrap; padding-inline: 12px }
+.reader-slot .office-panes { flex-direction: column }
+.reader-slot .original-pane { width: 100%; height: 50%; border: 0 }
+.reader-slot .block-list { min-height: 0 }
+.reader-slot pre { font: 15px/27px 'PingFang SC', sans-serif; padding: 18px 22px; background: #fff }
+.preview mark { animation: locate 900ms ease-out; background: #fff1b2; color: inherit }
+@keyframes locate { from { background-color: #ffda58 } }
+@container (max-width: 600px) {
+  .thread, .chat-bottom { width: calc(100% - 32px) }
+  .composer { padding: 10px }
+  .composer-controls { gap: 5px }
+  .composer-controls .icon { width: 30px; height: 30px }
+  .model-switch { padding-inline: 8px; gap: 3px }
+  .filter-toggle { padding-inline: 4px }
+  .filter-toggle svg:first-child { display: none }
+  .answer-sources article { flex-wrap: wrap }
+  .answer-sources .grow { min-width: 160px }
+}
+@container (max-width: 480px) {
+  .composer-controls .filter-toggle svg:first-child { display: block }
+  .filter-toggle span, .filter-toggle svg:last-child { display: none }
+  .composer-controls .context-toggle { gap: 0; font-size: 0; padding-inline: 5px }
+  .send[type=button] { width: 36px; padding: 0; gap: 0; font-size: 0 }
+}
+/* 桌面并排核对原文时，给完整模型名留出空间。 */
+@container (max-width: 380px) {
+  .chat-bottom { width: calc(100% - 16px) }
+  .composer { padding-inline: 6px }
+  .composer-controls { gap: 2px }
+  .composer-controls .icon { width: 27px }
+  .composer-controls .filter-toggle, .composer-controls .context-toggle { padding-inline: 3px }
+  .model-switch { padding-inline: 4px; font-size: 12px }
+}
+
+.text-preview { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0 }
+.reading-tools {
+  display: flex; flex-wrap: wrap; gap: 4px; align-items: center;
+  padding: 0 22px 12px; font-size: 13px; color: var(--muted);
+}
+.reading-tools button { border-radius: 7px; padding: 5px 13px; color: inherit }
+.reading-tools button[aria-pressed="true"] { background: #e2f1eb; color: var(--pine); font-weight: 600 }
+.reading-tools small { margin: 0 0 0 6px }
+.document-body {
+  flex: 1; min-height: 0; overflow: auto; padding: 18px clamp(20px, 3vw, 38px) 52px;
+  border-top: 1px solid var(--line); overflow-wrap: anywhere; scroll-padding-block: 24px;
+}
+.markdown.document-body h1 { font-size: 24px; line-height: 1.45; margin: 4px 0 18px }
+.markdown.document-body h2 { font-size: 20px; margin: 1.25em 0 .55em }
+.markdown.document-body h3 { font-size: 17px; margin-top: 1em }
+.markdown.document-body p { white-space: normal; display: block; margin-bottom: 12px }
+.markdown.document-body li { margin-block: 4px }
+.markdown.document-body :is(ul, ol) { list-style: revert; padding-left: 1.55em }
+.markdown.document-body pre { white-space: pre; padding: 14px; border: 0; background: #f4f7f6 }
+.markdown.document-body code { font-family: 'SFMono-Regular', Consolas, monospace }
+.markdown .hljs-keyword, .markdown .hljs-literal { color: #914276 }
+.markdown .hljs-string, .markdown .hljs-attr { color: #087158 }
+.markdown .hljs-number, .markdown .hljs-title, .markdown .hljs-built_in { color: #2459a2 }
+.markdown .hljs-comment { color: #67796f; font-style: italic }
+.read-progress { display: flex; align-items: center; gap: 14px; width: 100% }
+.read-progress progress { flex: 1; max-width: 360px; height: 7px; border: 0; accent-color: var(--pine) }
+.read-progress ::-webkit-progress-bar { background: #e8efed; border-radius: 12px }
+.read-progress ::-webkit-progress-value { background: #218066; border-radius: 12px; transition: width 180ms ease }
+.more-citations { width: auto; padding-inline: 8px }
+.query-progress { display: flex; gap: 10px; align-items: center }
+.background-answer { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; margin: 36px 0; padding-bottom: 24px; border-bottom: 1px solid var(--line) }
+.background-answer .spin { margin-top: 2px; color: var(--pine); width: 19px }
+.background-answer p { margin: 8px 0 0; color: var(--muted); font-size: 14px; line-height: 24px }
+.background-answer .actions { flex-basis: 100%; padding-left: 33px; display: flex; gap: 20px }
+
+.context-toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 16px;
+  background: transparent; color: var(--pine); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.context-toggle:hover { background: var(--mint) }
+.composer-menu.context-menu { left: auto; right: 12px; width: min(374px, 100% - 24px) }
+.context-line { display: flex; align-items: center; justify-content: space-between; gap: 6px }
+.context-line strong { font-size: 14px }
+.context-line span, .context-menu p, .context-menu small { font-size: 12px; color: #526b63 }
+.context-menu p { line-height: 1.6; margin: 8px 0 }
+.context-menu p:last-child { margin-bottom: 0 }
+.context-peak { background: #f1f7f4; padding: 10px 12px; border-radius: 10px; margin: 12px 0 }
+.context-menu ol {
+  padding: 0 0 0 21px; margin: 8px 0; max-height: 170px; overflow: auto;
+  line-height: 1.55; overflow-wrap: anywhere;
+}
+.context-menu li + li { margin-top: 7px }
+.context-menu small { display: block }
+.context-menu .secondary { font-size: 12px; padding: 6px 11px }

@@ -1,0 +1,5 @@
+# 可选 CPU 推理，复用 localrag 中已验证的版本。
+torch==2.12.0
+transformers==5.10.2
+tokenizers==0.22.2
+safetensors==0.7.0

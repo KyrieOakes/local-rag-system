@@ -1,0 +1,156 @@
+{
+  "evidence_groups": 180,
+  "extra_documents": 900,
+  "loads": {
+    "100": {
+      "bytes": 72934,
+      "chars": 26401,
+      "chars_min_p50_p95_max": [
+        105,
+        209,
+        632,
+        692
+      ],
+      "chunks": 436,
+      "chunks_min_p50_p95_max": [
+        1,
+        6,
+        8,
+        10
+      ],
+      "estimated_tokens": 25248
+    },
+    "1000": {
+      "bytes": 311719,
+      "chars": 117900,
+      "chars_min_p50_p95_max": [
+        80,
+        99,
+        227,
+        692
+      ],
+      "chunks": 1936,
+      "chunks_min_p50_p95_max": [
+        1,
+        2,
+        6,
+        10
+      ],
+      "estimated_tokens": 110745
+    },
+    "250": {
+      "bytes": 111408,
+      "chars": 41209,
+      "chars_min_p50_p95_max": [
+        81,
+        104,
+        376,
+        692
+      ],
+      "chunks": 686,
+      "chunks_min_p50_p95_max": [
+        1,
+        2,
+        8,
+        10
+      ],
+      "estimated_tokens": 39056
+    },
+    "500": {
+      "bytes": 176288,
+      "chars": 66139,
+      "chars_min_p50_p95_max": [
+        80,
+        99,
+        314,
+        692
+      ],
+      "chunks": 1101,
+      "chunks_min_p50_p95_max": [
+        1,
+        2,
+        6,
+        10
+      ],
+      "estimated_tokens": 62321
+    }
+  },
+  "max_extra_trigram_jaccard": 0.04819,
+  "new_documents_with_topic_overlap": 900,
+  "new_topic_overlap_pairs": {
+    "1000": 1266,
+    "250": 397,
+    "500": 640
+  },
+  "positions": 187,
+  "processing_mode": "local",
+  "projects": {
+    "映梢": 20,
+    "栖灯": 20,
+    "榫线": 20,
+    "汀桥": 20,
+    "白砚": 20
+  },
+  "questions": 100,
+  "scope_min_max": {
+    "100": [
+      20,
+      100
+    ],
+    "1000": [
+      200,
+      1000
+    ],
+    "250": [
+      50,
+      250
+    ],
+    "500": [
+      100,
+      500
+    ]
+  },
+  "scoped_question_document_pairs": {
+    "100": 4960,
+    "1000": 49600,
+    "250": 12400,
+    "500": 24800
+  },
+  "selection": {
+    "path": "scale/selection.jsonl",
+    "sha256": "dc129a8719fba1d1a47ad127ad5330bd6974948ec5ce2537c29edc7c089e7d67"
+  },
+  "snapshots": [
+    {
+      "count": 100,
+      "path": "scale/100/documents.jsonl",
+      "sha256": "9c9bcca2ea2c6b048d13d792902f2e67cc4fc3cf0a55e23233ea130aeaafe03f"
+    },
+    {
+      "count": 250,
+      "path": "scale/250/documents.jsonl",
+      "sha256": "1df07848a2e5f93a12074ea392b0631977014fa1a7c5f032f59125483d54bf61"
+    },
+    {
+      "count": 500,
+      "path": "scale/500/documents.jsonl",
+      "sha256": "0a0eb5b4651d0380db08a7a732078d2cc06447580e0abd2b4f92b6b0d734f3d9"
+    },
+    {
+      "count": 1000,
+      "path": "scale/1000/documents.jsonl",
+      "sha256": "77ed27bc4fd54b1df5b8a818904945775024a8a257f4629b09221105e19058cc"
+    }
+  ],
+  "source_split": "dev",
+  "space_id": "team_a",
+  "tasks": {
+    "conflict": 18,
+    "fuzzy": 15,
+    "multi": 34,
+    "single": 27,
+    "time": 6
+  },
+  "user_id": "u1",
+  "version": "office-v1-scale"
+}

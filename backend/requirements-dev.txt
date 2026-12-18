@@ -1,0 +1,7 @@
+-r requirements.txt
+-r ../evaluation/parse/requirements.txt
+pytest==9.2.0
+
+# 本地生成独立的虚构 Word 与 PDF 演示原件
+python-docx==1.2.0
+reportlab==4.4.10

@@ -1,0 +1,55 @@
+{
+  "checksums": "sha256.json",
+  "generator_version": "office-builder-1.0.0",
+  "now": "2026-12-16T12:00:00+08:00",
+  "processing_mode": "local",
+  "review": "pending_independent_human_review",
+  "rules": {
+    "clock": "工作日与上传日独立。上海时间，日期两端均包含在内。",
+    "evidence": "原件去 UTF-8 BOM，保留换行。行号从1起双闭，字符从0起左闭右开。组间 AND，组内 OR。",
+    "holdout": "内部留出封存，仅离线完整性检查，不参与调参或常规评分。",
+    "import": "只读所属划分 documents 白名单的原件。按身份和已发布版本隔离。",
+    "partition": "项目、事件、版本族先分组。同名独立资料保留，历史修订不重复计数。"
+  },
+  "scale": "scale/manifest.json",
+  "seed": 20261216,
+  "snapshot_id": "sha256:de2b52468974cb2e615c3bc00afe5de30ba3d82275103908725e7f44cbeccd07",
+  "splits": {
+    "dev": {
+      "corpus": "dev/corpus/",
+      "documents": "dev/documents.jsonl",
+      "documents_sha256": "22229b879f3168b7b39efbb4005c50dfec7b1604fd25db3797176d57cfe44b9c",
+      "gold": "dev/gold.jsonl",
+      "logical_count": 125,
+      "path": "dev",
+      "physical_count": 131,
+      "question_count": 200,
+      "questions": "dev/questions.jsonl"
+    },
+    "fixed": {
+      "corpus": "fixed/corpus/",
+      "documents": "fixed/documents.jsonl",
+      "documents_sha256": "f1d7d0320b8a69aa2f6f382957138f1da0454cfd442ceed5116969c31c76f4a4",
+      "gold": "fixed/gold.jsonl",
+      "logical_count": 75,
+      "path": "fixed",
+      "physical_count": 78,
+      "question_count": 120,
+      "questions": "fixed/questions.jsonl"
+    },
+    "holdout": {
+      "corpus": "holdout/corpus/",
+      "documents": "holdout/documents.jsonl",
+      "documents_sha256": "86257d35fd5bf0b8f96fc24c2f7892c13ce410d030537f998b12518c47c93e7c",
+      "gold": "holdout/gold.jsonl",
+      "logical_count": 50,
+      "path": "holdout",
+      "physical_count": 52,
+      "question_count": 80,
+      "questions": "holdout/questions.jsonl"
+    }
+  },
+  "status": "frozen",
+  "timezone": "Asia/Shanghai",
+  "version": "office-v1"
+}

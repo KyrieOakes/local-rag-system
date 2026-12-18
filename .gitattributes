@@ -1,0 +1,10 @@
+# 固定脚本行尾。冻结夹具及校验文件按原始字节检出。
+* text=auto eol=lf
+启动myRAG.command text eol=lf
+evaluation/office_v1/** -text
+evaluation/parse/fixtures/** -text
+项目设计/tests/baseline/** -text
+*.pdf binary
+*.png binary
+*.jpg binary
+*.docx binary

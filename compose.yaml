@@ -1,0 +1,22 @@
+name: myrag
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    ports:
+      - "127.0.0.1:${MYRAG_DB_PORT:-15433}:5432"
+    environment:
+      POSTGRES_PASSWORD: ${MYRAG_POSTGRES_PASSWORD:?先执行 python -m backend.manage init}
+      MYRAG_DEV_PASSWORD: ${MYRAG_DEV_PASSWORD:?缺少开发库密码}
+      MYRAG_TEST_PASSWORD: ${MYRAG_TEST_PASSWORD:?缺少测试库密码}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/01-myrag.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+volumes:
+  pgdata:

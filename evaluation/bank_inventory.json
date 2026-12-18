@@ -1,0 +1,640 @@
+{
+  "archive": "bank-rag-benchmark-1.0.0.zip",
+  "archive_sha256": "f771c4018b3f81b20c1406244a1f189d3d645d624af398849b3d70c8dc00899e",
+  "commit": "228f44edf12daf51b84015fa30210fd842fa167c",
+  "verified_git_blobs": 104,
+  "pdfs": 100,
+  "pages": 265,
+  "cases": 450,
+  "unique_links_per_question_sum": 1104,
+  "unmapped": 0,
+  "groups": {
+    "基础事实": 50,
+    "相似文档": 100,
+    "版本更新": 100,
+    "多跳检索": 100,
+    "逻辑推理与边界": 100
+  },
+  "files": {
+    ".gitignore": {
+      "git_blob_sha1": "5628347348a03ba18f7466709c41f181e21029a8",
+      "sha256": "02620c4be7b6f767cef9d8fe44a8b09d42728ee3de620420ed1b0143a4f1d30a",
+      "size": 182
+    },
+    "LICENSE": {
+      "git_blob_sha1": "10fabd90118f7ce38bb2e4753e105e744442a429",
+      "sha256": "f5b745ef98087f531e719ee8ca6a96809444573ecc7173c6fa68eaad39b3cc3f",
+      "size": 18658
+    },
+    "README.md": {
+      "git_blob_sha1": "96e184026f00f65dcf724d7e4632d895a964d9a5",
+      "sha256": "d9379cfa76137b38e641bb22ba2a1d389c15dd3cbf3b66dd9da83c15642c53c9",
+      "size": 4735
+    },
+    "bank-rag-benchmark-test-cases.xlsx": {
+      "git_blob_sha1": "5023ddad7258593446009678c2af705e1c4fd2e3",
+      "sha256": "f8558aaa3f47e8d71dc050a122291f52fdf9a3803f1ead0ce2179383f8541902",
+      "size": 82853
+    },
+    "documents/A01_全国工程款专用账户操作规程_V3.0.pdf": {
+      "git_blob_sha1": "58219dc6b90caa3f753088616f23cedc63ae31e7",
+      "sha256": "51ffc320dc2ee08ded24e7de40350a844de83d72f01fd3320d9316da862149be",
+      "size": 270875,
+      "pages": 3
+    },
+    "documents/A02_成都分行建筑企业工程款专用账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "ea824b4fea3fb0209fd75ceb8859f299a29cb59a",
+      "sha256": "eb6a48e0486447aad77f1fb7515611cd0a79b2e9d7522833e6d01f912cec4234",
+      "size": 277928,
+      "pages": 3
+    },
+    "documents/A03_上海分行建筑企业工程款专用账户操作规程_V2.1.pdf": {
+      "git_blob_sha1": "46656c08b8f81ff69352ae1cb70b67ec70a70f3f",
+      "sha256": "96670dbd9b6c1cef338dc5225120c5daf407a813f9aedc4e39d083ab6dc31fa6",
+      "size": 273838,
+      "pages": 3
+    },
+    "documents/A04_苏州分行建筑企业工程款专用账户操作规程_V1.4.pdf": {
+      "git_blob_sha1": "cdc955dcee09a6e38f9e03912c383330614209b8",
+      "sha256": "8097ad26d777bfa524360119876645447e105f9263a9492a5105d59303d63c18",
+      "size": 272796,
+      "pages": 3
+    },
+    "documents/A05_成都分行工程款专用账户操作规程_2024版.pdf": {
+      "git_blob_sha1": "85f7b19d422417d9e14ecf3c64adf10af7bd0ef1",
+      "sha256": "d4867d55fef08309edc85c0c13a33e4a38257a2c25a9b098e2aa2af3e1818724",
+      "size": 270463,
+      "pages": 3
+    },
+    "documents/A06_成都分行工程款专用账户操作规程_修订稿.pdf": {
+      "git_blob_sha1": "3b1fbb747f30a49f9ea2c58de7f579aec014400d",
+      "sha256": "79eaac37477a14f285396e95b723be92420f3e9e9dd67fc61b0e2f1506064ef2",
+      "size": 275705,
+      "pages": 3
+    },
+    "documents/A07_成都分行异地施工项目临时账户操作规程_V1.1.pdf": {
+      "git_blob_sha1": "c358a704551eef9b4d5c8aacdd1ffcf1b9a7a7c6",
+      "sha256": "b0609fed449363843e934c2efe08bf4abae83ab0017fd9183a5a63e5c07437ee",
+      "size": 275534,
+      "pages": 3
+    },
+    "documents/A08_成都分行建筑企业农民工工资专用账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "a2525c9ba33faf846afd03b747ab651549e3bc6b",
+      "sha256": "d41a1cf2a5322247bffdf7fa8c00ac5eb1ef4ea58808b214dc46830d91dd47ac",
+      "size": 279602,
+      "pages": 3
+    },
+    "documents/A09_全国企业基本存款账户操作规程_V4.2.pdf": {
+      "git_blob_sha1": "9a9a553eb0d119185ea2f01f00d18540052f2b94",
+      "sha256": "bb899d733f8b83958e1ae6a3a7e315d79a1268b15f25471cb6b021af52ef6106",
+      "size": 270122,
+      "pages": 3
+    },
+    "documents/A100_委托贷款关联方与资金来源核验补充通知_2025版.pdf": {
+      "git_blob_sha1": "21b879566cc27ba57dfb4652a1902d744b5d98cd",
+      "sha256": "b903741e10de59c14aadcc3b8c8babc7b222812e922488bcbad50a2978bac794",
+      "size": 235574,
+      "pages": 2
+    },
+    "documents/A10_上海分行普通企业基本存款账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "c45ec7d62831961c38cb56cfc4b66e582e1fc685",
+      "sha256": "a11d9fe14361c45846f5268cd4f54c0f3e940d68442c8c959b9645ab1ca6fee1",
+      "size": 273387,
+      "pages": 3
+    },
+    "documents/A11_上海自贸区企业基本存款账户操作规程_V1.5.pdf": {
+      "git_blob_sha1": "e8163c8c2fbdfc1b21cda212f1912f8a7e176856",
+      "sha256": "9f2c22a5db102a5af0e21bc589e66db045ef9f2c439f052e1222a63ac992df24",
+      "size": 272596,
+      "pages": 3
+    },
+    "documents/A12_上海分行小微企业基本存款账户操作规程_V1.3.pdf": {
+      "git_blob_sha1": "68fd6f5375637d7360f327955f7e00a07be63566",
+      "sha256": "b92b6ea49fc1eddf9be0ada0097ccbe325fbb9beeb20bb4bb4af6d0926ed3e5e",
+      "size": 272234,
+      "pages": 3
+    },
+    "documents/A13_上海分行普通企业基本存款账户操作规程_旧版.pdf": {
+      "git_blob_sha1": "9baff12c600505e12cdc7611c64a83119e44a315",
+      "sha256": "a58abfa974d96161821b954dcbe8c564d9d3cf209d716ea035629131c078421c",
+      "size": 271145,
+      "pages": 3
+    },
+    "documents/A14_全国企业一般存款账户操作规程_V3.1.pdf": {
+      "git_blob_sha1": "16cf0246d1f5b02f9887d8bcbdb6111b25bcaa35",
+      "sha256": "9f027cd72522620637dc5c30a2fb2abaf53b080720850ec22a36fc0b572cdb72",
+      "size": 269586,
+      "pages": 3
+    },
+    "documents/A15_苏州分行制造业一般存款账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "4df8af7fd889619c904d66e16e912145f7caff99",
+      "sha256": "565c1fbf94758bd5a75181bae98dd7039dfc95cecbe10369eb844ceab8a2cd3c",
+      "size": 275756,
+      "pages": 3
+    },
+    "documents/A16_高新技术企业一般存款账户操作规程_V1.0.pdf": {
+      "git_blob_sha1": "65c85aa6b717dd67900f87e15ca26b2a2f28cff3",
+      "sha256": "5d46ddfdb136d1d65ce29c6a95493d27cea635b3a2a6a1b74d06f56911ce110e",
+      "size": 275375,
+      "pages": 3
+    },
+    "documents/A17_全国注册验资临时存款账户操作规程_V2.3.pdf": {
+      "git_blob_sha1": "424516935fad062ed2fb8e2545854ef9fe91708f",
+      "sha256": "c171f020e7f8ecc72d991a7aeac7b30d5abada805aa9940bb0effddb2bc6eda5",
+      "size": 273146,
+      "pages": 3
+    },
+    "documents/A18_全国项目临时存款账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "f30d82d25d052ddaf6af32bfc59418fc84b9c181",
+      "sha256": "72a99e3c7c29b71f14d8cddb7efa8434ba048a761b503b717aa1871f7cbd7045",
+      "size": 272727,
+      "pages": 3
+    },
+    "documents/A19_全国异地施工临时存款账户操作规程_V2.2.pdf": {
+      "git_blob_sha1": "f98d21434b2610ab3055b74afbaf9662c1d5a321",
+      "sha256": "6f44394928f7fc5bb57ecdba91d4fe234942a6aa291948a4e44bdb7eb6b7c012",
+      "size": 272728,
+      "pages": 3
+    },
+    "documents/A20_全国银行承兑汇票保证金专用账户操作规程_V3.0.pdf": {
+      "git_blob_sha1": "0b8f1389df2386d32b6ae27b0bd59c817e88717a",
+      "sha256": "5f73103db931bd552999ad020d3da1bc1cdf26323cdf71847b4f567128d2bd1d",
+      "size": 273923,
+      "pages": 3
+    },
+    "documents/A21_全国对公账户版本与补充规则管理通告_V1.0.pdf": {
+      "git_blob_sha1": "023276ef118b283a19bb4cd95e63aebadef6e084",
+      "sha256": "238a88628d0cdcf6a5c9103bdf4a8ce9a5bb9418961b3eba80a8377657e36884",
+      "size": 60257,
+      "pages": 2
+    },
+    "documents/A22_成都工程款专用账户补充通知_2025版.pdf": {
+      "git_blob_sha1": "45dd8fbee209036ce450ff6d953074cc72fd063b",
+      "sha256": "9dd288e3239b816e977a8bad66d777874d131e5ca161ef8b5e24c4afaf7435ec",
+      "size": 50139,
+      "pages": 1
+    },
+    "documents/A23_上海普通基本存款账户参数调整通知_2025版.pdf": {
+      "git_blob_sha1": "8fb2afcebeb81ba0b94a2e300bfb18998eacaad8",
+      "sha256": "35f81c78fb7a809337047b9833a170db94a50ab94c6a13fc3c6f7bf2bb5031cb",
+      "size": 44045,
+      "pages": 1
+    },
+    "documents/A24_成都工程款专用账户材料核验清单及附件_V1.0.pdf": {
+      "git_blob_sha1": "6cd95d5798eb167a51aebc02088b42d3380af154",
+      "sha256": "f9e53efebb0f874ad5a7557c8331472968a6811ef57ed1b90456922e3311af90",
+      "size": 54080,
+      "pages": 2
+    },
+    "documents/A25_对公临时存款账户期限与延期问答_V1.0.pdf": {
+      "git_blob_sha1": "eb8cb12752b3eac576eacbed1a9e4a8e05a96f33",
+      "sha256": "8febc6f2292e34f68767162246da59612ee05dfc8105f42b6948eb490b342e40",
+      "size": 52312,
+      "pages": 2
+    },
+    "documents/A26_对公支付限额与工作日计算示例_V1.0.pdf": {
+      "git_blob_sha1": "4dcb50d13cb2bfc9d391a48058ea4e5936b6878d",
+      "sha256": "276ce48b10ecdcd56b15aece0bdeb38d0003b83e4de631f5e9d3a86940b4f63e",
+      "size": 53655,
+      "pages": 2
+    },
+    "documents/A27_对公开户异常与强化尽调升级指引_V2.0.pdf": {
+      "git_blob_sha1": "1e45e0ba7f7102e63576ce7ea0dccc5f4641952e",
+      "sha256": "fbb533f20149eaa4ab1f1f908a9cdbf8c0407381ef194cd2497be165327c91b9",
+      "size": 57722,
+      "pages": 1
+    },
+    "documents/A28_成都工程款账户版本替代与撤回公告_2025-03.pdf": {
+      "git_blob_sha1": "97b8abcc727a12ba58977a9c6a05eb9d3bf432fe",
+      "sha256": "791fe82708808dc712bd6ed90c659dcf9231c534770d7629ceb2cc0de1f9fdaa",
+      "size": 44887,
+      "pages": 1
+    },
+    "documents/A29_上海普通基本户版本替代说明_2025-04.pdf": {
+      "git_blob_sha1": "a7396f2858310610a606948d46e6b061e2ca215c",
+      "sha256": "18f783f0cf45141da56cbddecfa841f44943669a0ee6636fa422073455a618fe",
+      "size": 45385,
+      "pages": 1
+    },
+    "documents/A30_企业对公账户开户常见问题与例外处理_FAQ_V1.0.pdf": {
+      "git_blob_sha1": "0193541171ccffbe0a2f2f792861ff812aa033fd",
+      "sha256": "93be9cb279d3531168be81b61fb2b21a16651bbe8ec39ea72de63094603987d9",
+      "size": 59046,
+      "pages": 2
+    },
+    "documents/A31_全国供应链保函保证金专用账户操作规程_V1.0.pdf": {
+      "git_blob_sha1": "e99eb702c730df957e5a2236f20a503feaca534f",
+      "sha256": "85f3bc017d59921d3e299013b210de311eb58275424ef78ee393b884cf96c994",
+      "size": 45744,
+      "pages": 1
+    },
+    "documents/A32_全国贷款受托支付监管账户操作规程_V1.0.pdf": {
+      "git_blob_sha1": "3ba8224728526d18da75e93077e8bdbebc944efd",
+      "sha256": "9873a06f32f5a7a5c351fa19a081036edfe245441ae2bb846cac510c1ca0e131",
+      "size": 49292,
+      "pages": 2
+    },
+    "documents/A33_全国房地产预售资金监管专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "a94e519ced10d3ca1c39419a963a8a5a7058febc",
+      "sha256": "5d6819c823b4c59df4f0e14dfbf3b039c85a213bd3390e43bc1b919941145444",
+      "size": 300850,
+      "pages": 3
+    },
+    "documents/A34_上海分行房地产项目资本金监管账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "c9f30ba84b8391a8f6ff2f408121cb17ea1dc339",
+      "sha256": "f23709d816df8d81e511ad73ac1fa00583ded8bfc52b84361b821107a7750d55",
+      "size": 295367,
+      "pages": 3
+    },
+    "documents/A35_全国房地产预售资金监管专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "b0e82b07ca2993b93e72e038c808b6ba3269fdc5",
+      "sha256": "c3d0b37a2c1eacd7eeb89e37623b1c3971122391a436513476952f8aebf76562",
+      "size": 301183,
+      "pages": 3
+    },
+    "documents/A36_房地产预售资金重点监管额度补充通知_2025版.pdf": {
+      "git_blob_sha1": "35a63cf933ec5f039d4fe618366d95855d5e7d21",
+      "sha256": "7c941fbb8d2e06e778133c6d8323e7eed6cbf6edf443a7b9daff956a2cd5214a",
+      "size": 239890,
+      "pages": 2
+    },
+    "documents/A37_全国物业专项维修资金专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "7b84780a9957f134817de92f7dcc6a232c2bd8e7",
+      "sha256": "819cd9537086dbd951db824430486b9a4c3ba2b98cb3ed8fa63c5256fba9601f",
+      "size": 304065,
+      "pages": 3
+    },
+    "documents/A38_成都分行物业服务费结算账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "fa789ddf4a1b13cb169aeba2b61e921a2ea4621e",
+      "sha256": "30432ed00556cb550f43d0c6f3f02f4b71190e0e1219a26a42a4c4e75f823ce2",
+      "size": 298088,
+      "pages": 3
+    },
+    "documents/A39_全国物业专项维修资金专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "9abd46b2f14bc7e814d545a9902c83771735789b",
+      "sha256": "b56b6b291f49c2576b1a965c81c9e41ca531f72a2fd149500e51eabe940b64e9",
+      "size": 306896,
+      "pages": 3
+    },
+    "documents/A40_物业维修资金紧急支用补充通知_2025版.pdf": {
+      "git_blob_sha1": "30adb406a43a4f7564ce9ce84e8e77012d442e9f",
+      "sha256": "fa79d8155dd5104789e0ffb55c1a873fb7899afa835467094a6662a800b4bcf8",
+      "size": 241754,
+      "pages": 2
+    },
+    "documents/A41_全国并购交易资金监管账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "4a3ef9aa1b81c225ac0d91004f9d4e56ba92b382",
+      "sha256": "7399aeddf1fe5810b7ca20605eb68e8807934bfd73b700fc8ec0541105da7b06",
+      "size": 299617,
+      "pages": 3
+    },
+    "documents/A42_苏州分行股权转让价款结算账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "8f6bd8b58c35d55468562169e9063b46a44dbfe2",
+      "sha256": "e26c6d2052a6b7ef7ac81c0aa50d7ccae20eeb49b15c2810766c64add09e2b5e",
+      "size": 296632,
+      "pages": 3
+    },
+    "documents/A43_全国并购交易资金监管账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "fda8cbaed5d29ee64a9e983ea1ec9a087bd10ca8",
+      "sha256": "76295c7ae34c43fa4f64c00d7df2da0cfc2e42d9df47b6628f0ca95d847e7aea",
+      "size": 299803,
+      "pages": 3
+    },
+    "documents/A44_并购交易分阶段放款条件补充通知_2025版.pdf": {
+      "git_blob_sha1": "b953786e1f00aa48db1c00c433a2c7ab5287cc7c",
+      "sha256": "ee200724f54515ce1ffe13957c984f597d9244fdba87bcdb999c28d5677a7671",
+      "size": 240295,
+      "pages": 2
+    },
+    "documents/A45_全国企业债券募集资金专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "1ff9f89a10fae2dd2345da3de8644029a652c541",
+      "sha256": "5f894c7782b85d38652cbf4f74642495bbeb660ea45fb3572a61a982fd3cb83d",
+      "size": 302351,
+      "pages": 3
+    },
+    "documents/A46_上海分行资产支持证券回款归集账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "aedb4e0b75ffb3c27f2e94c35e79ff811bfe4083",
+      "sha256": "0fbb7cc292a86bcea2947d61920120e2baa77d80ef4418ba6450429e9dca8659",
+      "size": 300781,
+      "pages": 3
+    },
+    "documents/A47_全国企业债券募集资金专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "7632b2612ac82d5db0a505f489d379bfe139222c",
+      "sha256": "f2d1d7fb16133bd54e87285ebf3709a9207c2fb16257da705ee315b94dcd6e2d",
+      "size": 302290,
+      "pages": 3
+    },
+    "documents/A48_债券募集资金用途变更补充通知_2025版.pdf": {
+      "git_blob_sha1": "c318de88a1e9b9c43fe3c658f40cbbe9760b6129",
+      "sha256": "67a4d42095cf09609801655b3f2d1bd6d018d8f2c9df1b98d7e64fe0301bdd5a",
+      "size": 239210,
+      "pages": 2
+    },
+    "documents/A49_全国政府非税收入归集专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "610ed8f6e4a65505772f36ee52af0fe631efb0b8",
+      "sha256": "713ee7a0b343db7458d7a1b48d186c3e51ca6cd3a3dbf5550751a7f80548aa99",
+      "size": 301307,
+      "pages": 3
+    },
+    "documents/A50_省级政府采购履约保证金账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "2c0511273e81317bb2e17d47c9d314f349a0f158",
+      "sha256": "836f28a44854a1eb06b4d773db3ffdbf4488c39e2b4e5ad0363469e09c4a74ce",
+      "size": 297556,
+      "pages": 3
+    },
+    "documents/A51_全国政府非税收入归集专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "613769da69d4a6d93d1d4ed7d56ec18cc63444d4",
+      "sha256": "de21f2aac57ea0f5dc61cccd419a1dcbc3f7d15c70e1294af58d4015f591c9b3",
+      "size": 300719,
+      "pages": 3
+    },
+    "documents/A52_政府非税收入电子对账补充通知_2025版.pdf": {
+      "git_blob_sha1": "ffe12640c2ec0136f6f173f57f842555e4fe4fe3",
+      "sha256": "aebc745fad4e6c0b3025d1ecd118f302771de9c04986ea8d5b8aa54a6d17e56c",
+      "size": 238835,
+      "pages": 2
+    },
+    "documents/A53_全国公益慈善捐赠资金专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "500cc515b2e6a977cc2e42886b705af085b5dbdc",
+      "sha256": "1ea7f26ea429ef3fd10228bdecfb68453647507730066a51384e58fa1a56be76",
+      "size": 299699,
+      "pages": 3
+    },
+    "documents/A54_基金会日常运营结算账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "316385b85cb97bd60f13526de949d97cd01e622c",
+      "sha256": "5f20da084d16df6b5a98ed08506c96323409474fe68cebc8b0568503e40a6615",
+      "size": 296915,
+      "pages": 3
+    },
+    "documents/A55_全国公益慈善捐赠资金专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "53a171135a041c1f18054c60bda226b6d87b7a58",
+      "sha256": "7ba828b2421b32ef344a708167723e27ac9aa7df6bd633f20f05db45a34630e4",
+      "size": 299664,
+      "pages": 3
+    },
+    "documents/A56_大额及境外捐赠核验补充通知_2025版.pdf": {
+      "git_blob_sha1": "c15f69a4c801f0533bad3bd33ee2a5875beff4e6",
+      "sha256": "5118063dccb536c4b8d0e3482a986a0047f4ef6c339bf0c5100ae239559dc436",
+      "size": 241576,
+      "pages": 2
+    },
+    "documents/A57_全国破产管理人专用账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "23a8c3b0c5d62ff034a5a4a070eb8258386a9ccd",
+      "sha256": "50b6f564a1b1ea98dff8c62d6d4925fd462393948721c4230b7e7c8abf79272e",
+      "size": 295008,
+      "pages": 3
+    },
+    "documents/A58_清算组企业清算结算账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "f0ca57a53ef4331960da38a20cd775461cacbb9c",
+      "sha256": "fdb79301a4e902f8b540bb760166476e36654cdef5f692dd54eacec5105f465e",
+      "size": 292697,
+      "pages": 3
+    },
+    "documents/A59_全国破产管理人专用账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "64b4d518f2a6ac3a219009610a6ddc75ffc3c461",
+      "sha256": "d791dc6fdd41650b6e6bdb7dd14d860ee53fa14cba284abb99ffbfa9ef8004f2",
+      "size": 296585,
+      "pages": 3
+    },
+    "documents/A60_法院紧急指令与共益债务支付补充通知_2025版.pdf": {
+      "git_blob_sha1": "96325a620515fb64ee0da3d4013bcd0e471284a7",
+      "sha256": "e8a4ce55c97a59ee11a63fcc78d4becaea63d18444818c9a8f0d1844dbfdb46d",
+      "size": 237817,
+      "pages": 2
+    },
+    "documents/A61_全国社会保障基金归集专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "4f9832d140c6125eb7ee1bbd037dd2de1fea018c",
+      "sha256": "207fbac42b3710337f6e3b47526cb634966e9ca6e29d966cd3123c63c4a3071f",
+      "size": 297400,
+      "pages": 3
+    },
+    "documents/A62_企业年金缴费归集账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "a09534366470406cff4080e5b618110c4deea201",
+      "sha256": "40491e0bd0887947d5a00dac364e5d23954b9f4d89b04987f626bf88b72febae",
+      "size": 295164,
+      "pages": 3
+    },
+    "documents/A63_全国社会保障基金归集专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "16cf208591c5422318b61f2800646ab4ee95d034",
+      "sha256": "6be7f462a9ffeb5c9cb81592ca9070491125d3f547cf495eaf306c37ef283fde",
+      "size": 299391,
+      "pages": 3
+    },
+    "documents/A64_社会保障基金跨地区调拨补充通知_2025版.pdf": {
+      "git_blob_sha1": "ca34a11340b4517ffe4d0669d50fbe24b216640f",
+      "sha256": "7eda5168e27f6b260357dd56c98a24fdc88dcfd371c0e0220db0260c37257ed5",
+      "size": 239769,
+      "pages": 2
+    },
+    "documents/A65_全国住房公积金归集专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "9224f97910ad8a9f93758fa2ed85b5d29aa56a6f",
+      "sha256": "b847feec4eedb0b119762ac63c8a328b5c741d70435d67ced13d804a7b409729",
+      "size": 299307,
+      "pages": 3
+    },
+    "documents/A66_住房补贴专项资金账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "62f4a59cb8a2b73f9b304dfd55a569d87dedfe1e",
+      "sha256": "935814f51b4aaad269a7b7a63ee27c246e8c138b24312a418745a82dea3d3b26",
+      "size": 295826,
+      "pages": 3
+    },
+    "documents/A67_全国住房公积金归集专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "96e3ad7ad74dd63dd7cf9b840f0bae81e8422de7",
+      "sha256": "31b75de62ef5e33678a04b552640d97099ef5566274391d50dd53790986e0b51",
+      "size": 299707,
+      "pages": 3
+    },
+    "documents/A68_住房公积金批量提取支付补充通知_2025版.pdf": {
+      "git_blob_sha1": "ba3d9728776cac1f784ae02e1616e43e2d75be2f",
+      "sha256": "e9d918e054c7517b542f84d8ebf6f875bf34721090abddcdf9e7f69b2506c75b",
+      "size": 236712,
+      "pages": 2
+    },
+    "documents/A69_全国企业跨境人民币结算账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "4232a77f6956fb2126c78ee4b6cf145ed6ed386a",
+      "sha256": "b79100155b60a5eeae51f835d1544d5c869dac0ca6dd5ffd867d17ccc51ac3e3",
+      "size": 297337,
+      "pages": 3
+    },
+    "documents/A70_国内人民币贸易结算专户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "9280df6715ad27ab5b7d077c9ebb9ea8a5243f12",
+      "sha256": "6e3dbdb4ddf11e18b5197194aec7f76c8f02531c26999ddc269e0dd6c4a5b706",
+      "size": 292697,
+      "pages": 3
+    },
+    "documents/A71_全国企业跨境人民币结算账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "852e747cf94061203c11f83b75149ece060caa29",
+      "sha256": "15a0600be40c1ce86e724f7587d825b5c3b67cb9f18992457d0c64f4f8b5db4a",
+      "size": 297639,
+      "pages": 3
+    },
+    "documents/A72_高风险国家和地区跨境人民币业务补充通知_2025版.pdf": {
+      "git_blob_sha1": "cbb51802de574cc33705b76457d4c22b36cec7f5",
+      "sha256": "81b969061272370c5387b0939bee28fcc3cdd3c4c4f310cc4dde74fcdc72b997",
+      "size": 236558,
+      "pages": 2
+    },
+    "documents/A73_全国外商投资企业外汇资本金账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "95a1045fe1232309bbfcf16b0650ea1f26440e01",
+      "sha256": "bdba793ae5902ab6fba186d948a0ccfd304b0ba2e1ecc72ce73a551a3d9a9b67",
+      "size": 296717,
+      "pages": 3
+    },
+    "documents/A74_全国企业外债专用账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "d66cac77840e07f2fbbf71838ecf18eb3d1d1616",
+      "sha256": "cc3c36689dfdc951097fac3b8a08b8ac23fd088def300c30ba6d09f353b0f0cc",
+      "size": 292093,
+      "pages": 3
+    },
+    "documents/A75_全国外商投资企业外汇资本金账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "1f17038a59847d5f666418019915e21187df57fe",
+      "sha256": "39a040b239e7b6f1844fd1856e43056d5c8cd5630b6649659f8574f795d46579",
+      "size": 296523,
+      "pages": 3
+    },
+    "documents/A76_外汇资本金结汇支付参数补充通知_2025版.pdf": {
+      "git_blob_sha1": "d09b305771e933d3ec166ad153f982d0f6f6f018",
+      "sha256": "5b3ba1d4f6103013badde854aa0d7dae5e17a62f81882a614e6c0d0861d05995",
+      "size": 237131,
+      "pages": 2
+    },
+    "documents/A77_全国电商平台商户结算专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "c2c8979b0f32887d4618470eb938d398edbe5dc7",
+      "sha256": "4ae47e80334253602f553b3b778573288fe078c00db30246d595727ee1598e8b",
+      "size": 298562,
+      "pages": 3
+    },
+    "documents/A78_支付机构客户备付金存管账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "c54963cf3e72dd715bb2879b9ff11ab2a31b0d2e",
+      "sha256": "a1e07d01e4cb4242fcc1ba950fbe9523292e01890a0ef26ab0a8a93730e0889f",
+      "size": 293131,
+      "pages": 3
+    },
+    "documents/A79_全国电商平台商户结算专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "7f99a0fc90e5c24408ab26af37d566b0f9ff43bc",
+      "sha256": "57045cb7463d57bf873e5858e776dcb2ec1623799df9b6371fb1c5bdcd4dc33d",
+      "size": 300695,
+      "pages": 3
+    },
+    "documents/A80_电商平台异常退款与拒付补充通知_2025版.pdf": {
+      "git_blob_sha1": "55cded80454c46b9a2dbe6ae76ea2292598ca93d",
+      "sha256": "7086198ec06e174d4cb103c483b726274c787222bbddc28351ad2dbde96396ed",
+      "size": 235655,
+      "pages": 2
+    },
+    "documents/A81_全国保理业务应收账款回款专户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "e1ecb3406c399c6ef14a3c5794454a16e209af90",
+      "sha256": "92ce436a0bb08b03f432f9fe1a5edfa6c93275c21a5521af24a8bc8fcb060f7c",
+      "size": 296166,
+      "pages": 3
+    },
+    "documents/A82_供应链平台销售回款归集账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "54df5fb5f68316c8cd6a46307c61588562750b3c",
+      "sha256": "e71e420000fca0949ca861045bc6cfcef9f8d46a4a85b8726f691d61d31816e9",
+      "size": 294605,
+      "pages": 3
+    },
+    "documents/A83_全国保理业务应收账款回款专户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "df81db23b3ce6d4f3345c2d75f75d12103519430",
+      "sha256": "40dc81f6dcbf75bb52c2763a13f58d441f7daa45fdd290b59163ea731e6a3639",
+      "size": 296935,
+      "pages": 3
+    },
+    "documents/A84_保理债务人变更与间接回款补充通知_2025版.pdf": {
+      "git_blob_sha1": "84305da169a46d44433ade33d05fd260ae018c85",
+      "sha256": "9b5dc15c97c60d22c8c996e7806cead9f2ea7be45f60c6fc40a80d231cfb2173",
+      "size": 234454,
+      "pages": 2
+    },
+    "documents/A85_全国国内信用证保证金专用账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "08e5c33e8e49aa101239b6c4f747c27920ea6bdf",
+      "sha256": "7f5b2c0ed5b94912d1bd56712ddad9a954c736f9022a822786c104eafa0a1b46",
+      "size": 294156,
+      "pages": 3
+    },
+    "documents/A86_国内信用证结算款专户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "edcb944f8feb6d4bbe9f4bf658c94b0bd8b6fd80",
+      "sha256": "e7c713547d15ed64af124491d738a74fcb693c4c13dc444d1e55a08d0fe46ddf",
+      "size": 292677,
+      "pages": 3
+    },
+    "documents/A87_全国国内信用证保证金专用账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "a8e466fd13385215adaa03ed62f3429af3a3003d",
+      "sha256": "c9ba7cf18918df6ff5c5118085b5cbda6c7cfc67dc4d6464082c7529c766afc3",
+      "size": 293305,
+      "pages": 3
+    },
+    "documents/A88_国内信用证保证金释放补充通知_2025版.pdf": {
+      "git_blob_sha1": "4ccf5d1b429151696e2acfadbb03db4fabef62da",
+      "sha256": "c83a7a55d318684355b6fc8338488bfde17441c71af4419c157a34abe61798c5",
+      "size": 233903,
+      "pages": 2
+    },
+    "documents/A89_全国票据池保证金专用账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "509b43dfcb4d322a9e3ec28f24624aa932314b70",
+      "sha256": "0d923ad74242c89db02d8e8ef27343af5577bea8df3ed45a06b1f5980c59b1ba",
+      "size": 293035,
+      "pages": 3
+    },
+    "documents/A90_票据质押托管账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "7fd5611d54aa5928fb0a5f442ad5b1c4b2014570",
+      "sha256": "2eca7581fd7057d5dee1bd20bf1f48e21f4e67edd00caa712b84549bf820d079",
+      "size": 289457,
+      "pages": 3
+    },
+    "documents/A91_全国票据池保证金专用账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "1d88bdf1cf53f3261113fda8dfda5a30bcc5b798",
+      "sha256": "a32f3b0cb7cb55e769b9b98efc8b30dc3d2ffa8e0bb924b62f28bb38d8b6d2b6",
+      "size": 293351,
+      "pages": 3
+    },
+    "documents/A92_票据池额度波动与补足保证金补充通知_2025版.pdf": {
+      "git_blob_sha1": "ff33025b5e9d9fc56363148e154c0eea620a0dc1",
+      "sha256": "76752d692f392ac9944cae38c56376a85e13f15fd6316da3858166646f70f722",
+      "size": 235886,
+      "pages": 2
+    },
+    "documents/A93_全国银团贷款资金监管账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "accfc26b7a4ccabf1d8f41dba7f585ab2386aa96",
+      "sha256": "4b46c483596434c2f4d59d08a13068916411bbcb41feaf0af0f369e0f710cc59",
+      "size": 291913,
+      "pages": 3
+    },
+    "documents/A94_单一银行项目贷款受托支付账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "4160868dd3d90ad311fbb2c04bf5cb98f17fe45c",
+      "sha256": "6606e002ae1678c6162285f998364279f7cd5d86508baa3bda6e83c7ee14fd61",
+      "size": 286169,
+      "pages": 3
+    },
+    "documents/A95_全国银团贷款资金监管账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "80be6d94f11cc346b6948174c5ebc9c6d3bef3f9",
+      "sha256": "fab1915b0cfb638e2c6ac96fe6246187e29f8e41acde97f4791292612f3869df",
+      "size": 291511,
+      "pages": 3
+    },
+    "documents/A96_银团代理行指令与重大变更补充通知_2025版.pdf": {
+      "git_blob_sha1": "e6194c7736778ca02a9b7e953b2dfb585314d95b",
+      "sha256": "4696a39ca54a49c1a15782c226695f23d8faefac50d83069cfb25c000dae6439",
+      "size": 235248,
+      "pages": 2
+    },
+    "documents/A97_全国委托贷款资金专用账户操作规程_V2.0.pdf": {
+      "git_blob_sha1": "2e0a5dcaf7f35d77237f6681a45ae8aa0edd4e10",
+      "sha256": "cc8408386fbfb2cde6a4c31db6cb10b4952bb9f77280839d7e9631f7143e8c48",
+      "size": 292637,
+      "pages": 3
+    },
+    "documents/A98_企业集团资金池委托支付账户操作规程_V1.2.pdf": {
+      "git_blob_sha1": "8f7fcc58c7afa36a66338756aff60ea7da6eb09d",
+      "sha256": "2fe8d7f0dc113d82264060a74791532b0ef411bdd2a0a16d9db27296fde13fc6",
+      "size": 288313,
+      "pages": 3
+    },
+    "documents/A99_全国委托贷款资金专用账户操作规程（旧版）_V1.0.pdf": {
+      "git_blob_sha1": "aa730ce6c2608a6a634892a21bb076db56bf6ffe",
+      "sha256": "d68f789e328d714c71df1c554479298a363dd33419e7999b3514557f1da74b58",
+      "size": 294320,
+      "pages": 3
+    }
+  }
+}

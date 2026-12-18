@@ -1,0 +1,64 @@
+.answer-sources h3, .task-title, .answer-files > div, .answer-title,
+.composer-controls, .scope-summary, .summary-model, .asked-question {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.judge-outcome { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 12px 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+.judge-outcome > span { color: var(--pine); padding: 3px 8px; background: var(--mint); border-radius: 5px }
+.answer-sources summary { cursor: pointer; color: var(--pine); font-size: 13px; margin-bottom: 8px }
+.summary-model select, .batch-actions select { max-width: 240px; text-overflow: ellipsis }
+.batch-actions input { margin: 0; accent-color: var(--pine) }
+.query-progress { padding: 12px 0 0; font-size: 13px; color: var(--pine); flex-wrap: wrap }
+.query-progress small { margin-left: auto }
+.answer-view { display: flow-root; overflow-wrap: anywhere }
+.answer-title { margin-top: 12px; gap: 10px }
+.answer-title > .link { margin-left: auto }
+.answer-title > .link svg { width: 15px }
+.asked-question small { max-width: 40%; overflow-wrap: anywhere }
+.answer-title strong { white-space: nowrap; font-size: 13px; color: var(--pine) }
+.answer-title strong:is(.state-partial, .state-unavailable, .state-no_evidence) { color: var(--amber) }
+.answer-scope { font-size: 13px; margin-top: 12px }
+.answer-coverage { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin: 10px 0; color: #586d65; font-size: 13px }
+.answer-view .notice { margin: 12px 0; flex-wrap: wrap; font-size: 13px }
+.clarify { background: #f2f8f5; border-radius: 10px; padding: 16px 18px; margin: 16px 0 }
+.clarify .actions { margin-top: 12px; flex-wrap: wrap }
+.clarify small { margin-top: 6px }
+.clarify button { white-space: normal; overflow-wrap: anywhere }
+.claims { margin: 16px 0 20px; max-width: 920px }
+.claim { font-size: 16px; line-height: 28px; margin: 9px 0 }
+.citation, .source-no {
+  border-radius: 5px;
+  min-width: 21px;
+  line-height: 21px;
+  text-align: center;
+  background: #ecf4f1;
+  color: var(--pine);
+  font-size: 12px;
+  padding: 0 4px;
+}
+.citation { margin-left: 5px; display: inline-block; vertical-align: 2px }
+.answer-sources { margin-top: 16px }
+.answer-sources h3 { gap: 8px; padding-bottom: 10px }
+.answer-sources h3 small { font-weight: 400 }
+.answer-sources article { display: flex; gap: 12px; align-items: flex-start; padding: 13px 0; border-top: 1px solid var(--line) }
+.answer-sources .grow > small { margin: 2px 0 5px; white-space: normal }
+.answer-sources .grow > strong { font-weight: 500 }
+.answer-sources p { white-space: pre-wrap; color: #344843; line-height: 1.65 }
+.answer-sources .link { gap: 3px }
+.answer-sources svg { width: 15px }
+.preview.docked { margin: 0 0 0 auto; width: min(750px, 58vw); height: 100dvh; max-height: none; border-radius: 14px 0 0 14px }
+.preview.docked::backdrop { background: #0a24232a }
+.answer-files { margin-top: 18px }
+.answer-files summary, .batch-actions summary { cursor: pointer; color: var(--pine); font-size: 13px }
+.answer-files > div { padding: 10px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere }
+.answer-files svg { color: var(--muted) }
+.answer-files > div > small { max-width: 48% }
+.answer-files > div > strong { font-size: 13px; font-weight: 500 }
+.model-hint { margin: 9px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6 }
+.summary-model { flex-wrap: wrap; margin: 10px 0 5px }
+.summary-model select { font-size: 13px }
+.batch-actions { padding: 14px; background: var(--fog); margin-bottom: 20px; border-radius: 9px; font-size: 13px }
+.batch-actions .notice { margin: 12px 0 0 }
+.batch-actions label { display: flex; align-items: center; gap: 6px }
+.reading-task .answer-view { margin-top: 10px }

@@ -1,0 +1,46 @@
+.preview.office { width: min(1160px, 92vw); height: min(90dvh, 1050px); max-height: 92dvh }
+.office .index-panel { flex-wrap: wrap; row-gap: 6px }
+.office .index-panel select { min-width: 180px }
+.office .file-head { padding-bottom: 14px }
+.office .file-head small { overflow-wrap: anywhere; white-space: normal }
+.office .file-head .secondary { font-size: 13px }
+.office .notice, .review-reasons { overflow: auto; max-height: 94px; flex: none }
+.office-preview { min-height: 0; flex: 1; display: flex; flex-direction: column; border-top: 1px solid var(--line) }
+.office-preview > .notice { margin-top: 12px; margin-bottom: 0 }
+.review-reasons { padding: 8px 26px; background: #fff9ef }
+.review-reasons p { color: var(--amber); overflow-wrap: anywhere; font-size: 13px }
+.office-toolbar, .page-controls { display: flex; align-items: center; gap: 8px }
+.office-toolbar { padding: 8px 18px; flex: none; border-bottom: 1px solid var(--line); font-size: 13px }
+.office-toolbar .grow { text-align: right; color: var(--muted) }
+.office-toolbar .grow:first-child { text-align: left; padding-left: 8px }
+.office-toolbar select { padding: 4px 8px }
+.page-controls { gap: 3px }
+.ocr-badge { background: #e5f3ee; color: var(--pine); padding: 3px 7px; border-radius: 5px; margin-left: 10px; font-size: 12px }
+.office-panes { display: flex; min-height: 0; flex: 1 }
+.original-pane { position: relative; width: 57%; background: #edf1f0; border-right: 1px solid var(--line) }
+.original-pane p { padding: 25px }
+.original-pane .notice { margin: 15px }
+.page-scroll { overflow: auto; height: 100%; padding: 14px }
+.page-frame { position: relative; box-shadow: 0 2px 9px #162a2417; margin: auto; background: white }
+.page-frame.zoom { width: 180% }
+.page-frame img { width: 100%; height: auto; display: block }
+.page-box { position: absolute; background: #ffd2374a; box-shadow: 0 0 0 1.5px #cb8505; pointer-events: none }
+.original-pane .page-zoom { position: absolute; bottom: 14px; right: 20px; background: white; box-shadow: 0 1px 6px #0f25213b }
+.block-list { flex: 1; min-width: 0; overflow: auto; padding: 14px 18px 30px }
+.parsed-block { white-space: pre-wrap; line-height: 1.8; overflow-wrap: anywhere; padding: 9px 11px; border-radius: 7px }
+.parsed-block strong { font-size: 16px }
+.parsed-block small { margin-bottom: 3px; font-size: 12px; line-height: 1.4 }
+.parsed-block .ocr-label { color: var(--pine) }
+.parsed-block.selected-block { background: #fffbeb }
+.parsed-block mark { padding: 1px 0 }
+.parsed-table { overflow: auto; border: 1px solid var(--line); border-radius: 5px }
+.parsed-table table { table-layout: auto; color: inherit }
+.parsed-table td { height: auto; padding: 6px 9px; border-top: none; white-space: pre-wrap; min-width: 54px; border-left: 1px solid var(--line) }
+.parsed-table td:first-child { border: 0 }
+.preview.office.docked { width: min(1040px, 86vw); max-height: 100dvh; height: 100dvh }
+@media (max-height: 680px) {
+  .office .file-head { padding-bottom: 8px }
+  .office .index-panel, .office > .notice { margin-bottom: 8px }
+  .office .dialog-heading { padding-top: 10px; padding-bottom: 8px }
+  .office .notice, .review-reasons { max-height: 58px }
+}

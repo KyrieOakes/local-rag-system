@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>myRAG · 从文件入库到问答溯源</title>
+<style>
+  :root {
+    --paper:#fff;
+    --ink:#142d38;
+    --sub:#536873;
+    --muted:#627680;
+    --line:#dae4e7;
+    --green:#087564;
+    --blue:#285bb4;
+    --purple:#6a4bb8;
+    --gap:clamp(34px,3.3vw,54px);
+    --pad:clamp(21px,2.4vw,40px);
+    --node:clamp(37px,3vw,47px);
+    --island:clamp(20px,1.7vw,30px);
+    --body:clamp(14px,1.08vw,17px);
+    --fine:clamp(12px,.94vw,15px);
+    --title:clamp(17px,1.35vw,21px);
+    --space:clamp(17px,2.6vh,32px);
+  }
+  * { box-sizing:border-box }
+  html { background:#eef3f5 }
+  body {
+    margin:0; color:var(--ink);
+    font:var(--body)/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+    -webkit-font-smoothing:antialiased;
+    background:
+      radial-gradient(ellipse at 6% 8%,#d6eee99c,transparent 48%),
+      radial-gradient(ellipse at 94% 78%,#e1eafaab,transparent 50%),
+      radial-gradient(#29495814 .8px,transparent .9px) 0 0 / 19px 19px;
+  }
+  h1,h2,h3,p,ol,dl,dd,figure { margin:0 }
+  .symbols { position:absolute; width:0; height:0; overflow:hidden }
+  .icon { width:1.45em; height:1.45em; flex:none; display:block; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round }
+  .page { width:min(94%,1510px); min-height:100svh; margin:auto; display:flex; flex-direction:column; justify-content:center; padding-block:var(--space) }
+  .masthead,.heading,.brand,.progress,.lane-title,.step h3,.hub-title,.spec,.note,.lens,.review { display:flex; align-items:center }
+  .masthead { justify-content:space-between; gap:16px; margin:0 2px var(--space) }
+  .heading { gap:clamp(13px,1.4vw,23px) }
+  .brand { font-size:clamp(24px,2vw,32px); font-weight:775; letter-spacing:-.055em; gap:9px; color:#153a3c }
+  .brand svg { width:1.29em; height:1.29em }
+  .divider { width:1px; height:1.6em; background:#b5cacc }
+  h1 { font-size:clamp(23px,1.99vw,32px); letter-spacing:.015em; line-height:1.3; font-weight:680 }
+  .launch { display:flex; align-items:center; gap:6px; white-space:nowrap; font-size:var(--fine); color:var(--sub) }
+  .launch .icon { width:1.35em; height:1.35em; color:var(--green) }
+  .launch code { font:inherit; font-weight:640; color:#215957 }
+  .progress { gap:10px; color:#3b4f5e; font-size:var(--fine); font-weight:550 }
+  .stage { background:#e9e5fa; color:#58439f; border:1px solid #d8d0f5; border-radius:7px; padding:3px 9px; font-weight:730; letter-spacing:.02em }
+  .next { color:var(--muted); border-left:1px solid #becdd3; padding-left:13px; margin-left:3px }
+  .sheet {
+    border-radius:25px; border:1px solid #d7e2e4; overflow:hidden;
+    box-shadow:0 16px 54px #1b3b4f0c,0 2px 6px #14384505; background:var(--paper);
+  }
+  .diagram {
+    display:grid; grid-template-columns:minmax(0,1fr) 25.6% minmax(0,1.03fr);
+    gap:var(--gap); padding:var(--pad); min-height:clamp(596px,75vh,762px);
+  }
+  .lane { display:flex; flex-direction:column; min-width:0; --route:var(--green); --wash:#e7f6f1; --edge:#c0e9db; --arrow:#70b8a6 }
+  .online { --route:var(--blue); --wash:#eaf1ff; --edge:#ccdefa; --arrow:#82a5dc }
+  .lane-title { padding-bottom:clamp(12px,1.6vh,20px); border-bottom:1px solid var(--line); gap:12px; margin-bottom:var(--space) }
+  .lane-title h2 { color:var(--route); font-size:clamp(22px,1.7vw,28px); line-height:1.25; font-weight:720; letter-spacing:.02em }
+  .lane-title .tag { color:var(--route); background:var(--wash); padding:3px 8px; border-radius:6px; font-size:var(--fine); font-weight:610 }
+  .lane-title small { margin-left:auto; color:var(--muted); font-size:var(--fine); white-space:nowrap }
+  .steps { display:grid; grid-template-rows:auto auto auto auto max-content; flex:1; padding:0; list-style:none }
+  .step { position:relative; display:grid; grid-template-columns:var(--node) 1fr; gap:clamp(11px,1.1vw,17px); align-content:start }
+  .step:not(:last-child) { padding-bottom:var(--space) }
+  .node { width:var(--node); height:var(--node); border-radius:12px; color:var(--route); background:var(--wash); border:1px solid var(--edge); display:grid; place-content:center }
+  .step:first-child .node,.step:last-child .node { color:white; background:var(--route); border-color:var(--route) }
+  .step:not(:last-child)::before,.step:not(:last-child)::after { content:""; position:absolute; left:calc(var(--node) / 2); transform:translateX(-50%); background:var(--arrow) }
+  .step:not(:last-child)::before { width:1.5px; top:calc(var(--node) + 6px); bottom:12px }
+  .step:not(:last-child)::after { bottom:5px; width:9px; height:8px; clip-path:polygon(0 0,100% 0,50% 100%) }
+  .step h3 { gap:8px; font-size:var(--title); line-height:1.4; font-weight:660; margin-bottom:4px }
+  .step p,.formats { color:var(--sub) }
+  .step p + p { margin-top:2px }
+  .formats { display:grid; grid-template-columns:max-content 1fr; gap:3px 12px; margin-top:7px; line-height:1.48 }
+  .formats dt { font-weight:640; font-size:.9em; line-height:1.68; color:#2a5252 }
+  .formats dd span { color:var(--green); font-weight:570 }
+  .review,.new { font-size:var(--fine); font-weight:580; line-height:1.65; padding:1px 7px; border-radius:6px; white-space:nowrap }
+  .review { gap:4px; background:#fff0db; color:#97530d }
+  .review .icon,.new .icon { width:1em; height:1em; stroke-width:2 }
+  .new { display:inline-flex; gap:4px; align-items:center; background:#f1ecff; color:var(--purple) }
+  .lens { color:var(--route); font-size:.96em; font-weight:600; gap:9px; flex-wrap:wrap; margin:7px 0 6px }
+  .lens b { background:var(--wash); border:1px solid var(--edge); padding:3px 9px; border-radius:6px; font-weight:600 }
+  .lens span { font-size:.93em; font-weight:550; color:var(--sub) }
+  .route-arrow { color:var(--route) }
+  .flow { position:absolute; display:block; top:calc(var(--node) / 2 - .75px); height:1.5px; background:var(--arrow); width:calc(var(--gap) + 9px) }
+  .flow span { font-style:normal; font-size:clamp(11px,.85vw,13px); line-height:1.2; color:var(--route); position:absolute; bottom:7px; left:50%; transform:translateX(-50%); white-space:nowrap; font-weight:560 }
+  .flow::before,.flow::after { content:""; position:absolute; top:50%; transform:translateY(-50%) }
+  .flow::before { left:-3px; width:7px; height:7px; border-radius:50%; background:var(--route); border:2px solid white }
+  .flow::after { right:-1px; width:9px; height:10px; background:var(--route); clip-path:polygon(0 0,100% 50%,0 100%) }
+  .write { right:calc(6px - var(--gap)) }
+  .read { left:calc(-1 * var(--gap)); width:calc(var(--gap) - 6px) }
+  .hub {
+    --silver:#c5d9dc;
+    display:flex; flex-direction:column; position:relative; color:#fcffff;
+    min-width:0; background:linear-gradient(148deg,#153c43 0%,#102e3d 54%,#162d45 100%); border-radius:19px;
+    padding:var(--island); justify-content:space-between; gap:12px;
+  }
+  .hub-title { justify-content:center; gap:8px; font-size:var(--title); letter-spacing:.08em; font-weight:600 }
+  .status { border-radius:50%; width:7px; height:7px; background:#79e1bf; box-shadow:0 0 0 4px #6bd7b51c }
+  .illustration { align-self:center; width:100%; max-width:340px; flex:1; position:relative; min-height:124px }
+  .illustration svg { position:absolute; width:100%; height:100%; overflow:visible; inset:0 }
+  .db { text-align:center; padding-bottom:6px }
+  .db h3 { font-size:clamp(17px,1.35vw,22px); letter-spacing:-.025em; font-weight:650; line-height:1.3 }
+  .db h3 span { color:#84e3cd }
+  .db p { color:var(--silver); font-size:.92em; margin-top:6px }
+  .specs { display:grid; gap:8px; border-block:1px solid #c4f1ff31; padding:clamp(12px,1.8vh,21px) 0 }
+  .spec { gap:10px; font-size:.94em; line-height:1.35 }
+  .spec .icon { width:1.18em; height:1.18em; color:#8edbcc }
+  .spec strong { font-size:1.02em; white-space:nowrap; font-weight:560 }
+  .spec span,.spec code { color:var(--silver); margin-left:auto; text-align:right; font-size:.94em }
+  code { font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace }
+  .embedding { padding-top:3px }
+  .embedding .label { color:var(--silver); font-size:var(--fine); font-weight:500 }
+  .embedding strong { display:block; margin:3px 0 1px; color:#92f0d3; font-size:clamp(22px,1.9vw,32px); line-height:1.18; letter-spacing:.015em }
+  .embedding strong small { font-size:.61em; font-weight:600 }
+  .embedding code { opacity:.95; display:block; color:#fff; font-size:clamp(11px,.86vw,14px); letter-spacing:-.02em; margin-top:8px; overflow-wrap:anywhere }
+  .embedding p { color:var(--silver); margin-top:5px; font-size:.91em }
+  figcaption { border-top:1px solid var(--line); background:#f9fbfc; display:flex; flex-wrap:wrap; gap:12px 28px; padding:clamp(14px,1.86vh,22px) var(--pad); justify-content:space-between; font-size:var(--fine) }
+  .note { gap:7px; color:var(--sub) }
+  .note .icon { font-size:.98em; color:#506f80 }
+  .note b { color:#244553; font-weight:640; margin-right:5px }
+  .note.feature .icon,.note.feature b { color:var(--purple) }
+  .note p { margin:0 }
+  @media (max-width:1210px) { .flow span { display:none } }
+  @media (min-width:1011px) and (max-width:1210px) {
+    .masthead { gap:10px }
+    .progress { gap:7px; white-space:nowrap }
+    .next { padding-left:7px; margin-left:0 }
+    .heading h1 { font-size:21px; white-space:nowrap }
+    :root { --body:13px; --fine:12px; --title:16px; --node:34px; --gap:27px; --island:16px; --pad:18px }
+    .page { width:97% }
+    .diagram { grid-template-columns:minmax(0,1fr) 25.4% minmax(0,1.03fr) }
+    .step h3 { gap:6px }
+    .formats { gap:3px 8px }
+    .spec,.spec code { font-size:12px }
+    .embedding code { font-size:clamp(10px,.98vw,11px); letter-spacing:-.035em }
+    .lane-title { gap:8px }
+    .lane-title h2 { font-size:21px }
+    .hub { gap:10px }
+    .lens { gap:6px }
+    .lens b { padding:3px 6px }
+    .new { font-size:11px }
+    figcaption { gap:10px 18px }
+  }
+  @media (min-width:1011px) and (max-height:790px) {
+    :root { --space:15px; --pad:20px; --island:18px; --node:36px; --body:14px; --fine:12px; --title:17px }
+    .diagram { min-height:clamp(524px,77vh,606px) }
+    .hub { gap:10px }
+    .lane-title { padding-bottom:10px }
+    .lane-title h2 { font-size:21px }
+    .illustration { min-height:106px }
+    .specs { padding-block:12px; gap:6px }
+    .db { padding-bottom:2px }
+    .embedding code,.embedding p { margin-top:4px }
+    .formats { gap:2px 9px }
+    .lens { margin:5px 0 }
+    .step h3 { margin-bottom:3px }
+    figcaption { padding-block:12px }
+  }
+  @media (max-width:1010px) {
+    :root { --space:20px; --pad:24px; --node:39px; --gap:0px; --title:18px; --body:15px }
+    .page { width:min(700px,94vw) }
+    .masthead { align-items:flex-start; flex-direction:column; gap:10px }
+    .launch { order:1 }
+    .heading { gap:11px }
+    .brand { font-size:22px }
+    h1 { font-size:22px }
+    .diagram { display:flex; flex-direction:column }
+    .hub { margin:27px 0; min-height:0; padding:22px; display:grid; grid-template-columns:45% 1fr; column-gap:20px }
+    .hub::before,.hub::after { content:"↓"; position:absolute; text-align:center; color:var(--green); line-height:27px; font-size:21px; top:-27px; left:0; width:var(--node) }
+    .hub::after { color:var(--blue); top:auto; bottom:-27px }
+    .hub-title,.illustration,.db { grid-column:1 }
+    .hub-title { grid-row:1 }
+    .illustration { grid-row:2 / 4; height:100%; min-height:112px }
+    .db { grid-row:4 }
+    .db h3 { font-size:clamp(15px,2.45vw,17px) }
+    .db p { font-size:13px }
+    .embedding code { font-size:clamp(10px,1.8vw,12px); letter-spacing:-.03em }
+    .specs,.embedding { grid-column:2 }
+    .specs { grid-row:1 / 3; padding-top:0; border-top:none }
+    .embedding { grid-row:3 / 5 }
+    .flow { display:none }
+    figcaption { display:grid; gap:11px }
+    .note { font-size:13px; align-items:flex-start }
+    .note .icon { margin-top:1px }
+  }
+  @media (max-width:570px) {
+    :root { --body:14px; --node:34px; --title:17px; --pad:17px; --space:18px }
+    .page { width:calc(100% - 24px) }
+    .heading { flex-wrap:wrap; gap:7px 12px }
+    .brand { font-size:19px; gap:6px }
+    .heading h1 { font-size:clamp(16px,4.6vw,22px) }
+    .divider { display:none }
+    .progress { gap:7px; font-size:11.5px; flex-wrap:wrap }
+    .next { padding-left:8px; margin-left:0 }
+    .sheet { border-radius:18px }
+    .lane-title { gap:9px; padding-bottom:12px }
+    .lane-title h2 { font-size:21px }
+    .lane-title small { font-size:11.5px }
+    .step { gap:10px }
+    .node { border-radius:10px }
+    .formats { grid-template-columns:max-content 1fr; gap:6px 8px }
+    .formats dt { font-size:12px }
+    .step h3 { flex-wrap:wrap; gap:5px 7px }
+    .new,.review { font-size:11px }
+    .lens { gap:5px; font-size:.9em }
+    .lens b { padding:3px 6px }
+    .hub { display:flex; border-radius:15px; padding:18px 20px; gap:13px }
+    .illustration { height:135px; flex:none }
+    .db h3 { font-size:17px }
+    .embedding code { font-size:11px }
+    .specs { border-top:1px solid #c4f1ff31; padding-block:14px }
+    .step p,.formats dd { text-wrap:pretty }
+    .note { gap:8px }
+  }
+  @media (max-width:369px) {
+    :root { --body:13px; --title:16px; --node:32px; --pad:12px }
+    .page { width:calc(100% - 16px) }
+    .heading { gap:9px }
+    .step { gap:8px }
+    .step h3 { line-height:1.5 }
+    .review,.new { padding-inline:4px; font-size:10.5px }
+    .lens { gap:3px; font-size:12px }
+    .lens b { padding:2px 4px }
+    .formats { gap:5px 6px }
+    .formats dt { font-size:11px }
+  }
+  @media print {
+    @page { size:A4 landscape; margin:8mm }
+    :root { --pad:4.7mm; --island:4mm; --gap:6.5mm; --body:9pt; --fine:8pt; --title:11pt; --node:8.5mm; --space:3.1mm }
+    html,body { background:white; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+    .page { width:100%; padding:0; min-height:auto }
+    .masthead { margin-block:0 5mm; flex-direction:row; align-items:center }
+    .launch { order:0 }
+    .sheet { border-radius:4mm; box-shadow:none; break-inside:avoid }
+    .diagram { min-height:155mm; display:grid; grid-template-columns:minmax(0,1fr) 25.6% minmax(0,1.03fr); gap:var(--gap) }
+    .hub { margin:0; display:flex; padding:var(--island); gap:2mm }
+    .hub::before,.hub::after { display:none }
+    .illustration { min-height:28mm }
+    .flow { display:block }
+    .lane-title h2 { font-size:15pt }
+    .db h3 { font-size:12pt }
+    .embedding strong { font-size:17pt }
+    .embedding code { font-size:7.25pt }
+    .spec,.spec span,.spec code { font-size:8.3pt }
+    figcaption { padding-block:3mm; display:flex; gap:2mm }
+    .note { font-size:8pt }
+  }
+</style>
+</head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/></symbol>
+  <symbol id="scan" viewBox="0 0 24 24"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3m-8 0H5a2 2 0 0 1-2-2v-3M2 12h20M8 8h8m-8 8h6"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 5 3 8.5 8 11 5-2.5 8-6 8-11V5Z"/><path d="m8.5 11.5 2.5 2.4 4.8-5"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9 9v6m6-6v6"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8ZM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+  <symbol id="publish" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8.5" ry="3"/><path d="M3.5 5v14a8.5 3 0 0 0 9 3M20.5 5v6.5M3.5 12a8.5 3 0 0 0 9 3M15 18l2.5 2.5L22 15"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M7 18 3 21V6a2.5 2.5 0 0 1 2.5-2.5h13A2.5 2.5 0 0 1 21 6v9.5a2.5 2.5 0 0 1-2.5 2.5H7ZM7.5 9h9m-9 4h6"/></symbol>
+  <symbol id="fork" viewBox="0 0 24 24"><path d="M5 16V8m0 8c0-6 14-2 14-8"/><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/></symbol>
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5m-14-9v-1m3.5 1V7m3.5 5V9"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="M7 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h8M14 4h2a2 2 0 0 1 2 2v6m-11 1h4m-4 4h2m5 1 2.5 2.5L22 15"/><rect x="7" y="2" width="7" height="5" rx="1"/></symbol>
+  <symbol id="answer" viewBox="0 0 24 24"><path d="M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M14 3h7v7m0-7L10 14"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4c1 7 2 8 8 9-6 1-7 2-8 9-1-7-2-8-8-9 6-1 7-2 8-9Zm9-3v6m-3-3h6"/></symbol>
+  <symbol id="folder" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18"/></symbol>
+  <symbol id="text" viewBox="0 0 24 24"><path d="M5 3h11l4 4v14H5ZM15 3v5h5M9 12h7m-7 4h5"/></symbol>
+  <symbol id="vector" viewBox="0 0 24 24"><circle cx="5" cy="17" r="2.5"/><circle cx="18" cy="18" r="2.5"/><circle cx="10" cy="5" r="2.5"/><path d="m6 14.5 3-7M11.5 7l5 9M7.5 17l8 .8"/></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path d="M7 19a5 5 0 0 1-.9-9.9A6.5 6.5 0 0 1 18.9 10 4.5 4.5 0 0 1 18 19H7Z"/></symbol>
+  <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+</svg>
+<main class="page">
+  <header class="masthead">
+    <div class="heading">
+      <div class="brand">
+        <svg aria-hidden="true" viewBox="0 0 40 40" fill="none">
+          <path d="M2 12 20 2l18 10-18 10Z" fill="#137967"/>
+          <path d="m2 17 18 10 18-10v6L20 33 2 23Z" fill="#239b83"/>
+          <path d="m2 27 18 10 18-10v3L20 40 2 30Z" fill="#173e49"/>
+          <path d="m14 12 6-3.5 6 3.5-6 3.5Z" fill="#e6fff5"/>
+        </svg>
+        myRAG
+      </div>
+      <span class="divider"></span>
+      <h1>从文件入库到问答溯源</h1>
+    </div>
+    <p class="launch"><svg class="icon" aria-hidden="true"><use href="#terminal"/></svg>在根目录双击 <code>启动myRAG.command</code></p>
+    <div class="progress"><span class="stage">M7.6</span>上下文管理已接入<span class="next">全面验收待开展</span></div>
+  </header>
+
+  <figure class="sheet" aria-label="myRAG 离线入库与在线问答流程图">
+    <div class="diagram">
+      <section class="lane offline" aria-labelledby="offline">
+        <div class="lane-title">
+          <h2 id="offline">离线入库</h2>
+          <span class="tag">上传后</span>
+          <small>FastAPI → Worker</small>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#upload"/></svg></div>
+            <div><h3>接收文件</h3><p>保存本机原件，登记版本并排队处理</p></div>
+            <i class="flow write" aria-hidden="true"><span>原件</span></i>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#scan"/></svg></div>
+            <div>
+              <h3>按格式解析</h3>
+              <dl class="formats">
+                <dt>PDF</dt><dd>先读文字层，按需分析版面<br>扫描页和图像区域用 OCR 补读</dd>
+                <dt>PNG / JPEG</dt><dd>本机 <span>RapidOCR</span> 识别文字</dd>
+                <dt>DOCX</dt><dd>提取段落、表格与内嵌图</dd>
+                <dt>MD / TXT</dt><dd>读取正文，识别标题与类型</dd>
+              </dl>
+            </div>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg></div>
+            <div>
+              <h3>检查解析质量 <span class="review"><svg class="icon" aria-hidden="true"><use href="#pause"/></svg>模糊或遮挡转复核</span></h3>
+              <p>待复核资料不向量化，不参与检索和回答</p>
+            </div>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#layers"/></svg></div>
+            <div>
+              <h3>按文档结构切块</h3>
+              <p>按工作日分段，保留原文位置</p>
+              <p>目标 600 Token，片段不重叠</p>
+            </div>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#publish"/></svg></div>
+            <div><h3>发布文本，补建向量</h3><p>先发布词频索引，再分批编码片段</p></div>
+            <i class="flow write" aria-hidden="true"><span>索引</span></i>
+          </li>
+        </ol>
+      </section>
+
+      <section class="hub" aria-labelledby="shared">
+        <h2 class="hub-title" id="shared"><span class="status"></span>本机知识库</h2>
+        <div class="illustration" aria-hidden="true">
+          <svg viewBox="0 0 300 172" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="barrel"><stop stop-color="#317472"/><stop offset=".21" stop-color="#266165"/><stop offset=".74" stop-color="#163e51"/><stop offset=".96" stop-color="#286078"/><stop offset="1" stop-color="#39828c"/></linearGradient>
+              <linearGradient id="lid" x1="0" y1=".2" x2=".9" y2=".6"><stop stop-color="#519e92"/><stop offset="1" stop-color="#205161"/></linearGradient>
+              <radialGradient id="shine"><stop stop-color="#2cd7b0" stop-opacity=".24"/><stop offset="1" stop-color="#1cc7ac" stop-opacity="0"/></radialGradient>
+              <radialGradient id="fade"><stop stop-color="white"/><stop offset=".65" stop-color="white" stop-opacity=".85"/><stop offset="1" stop-color="white" stop-opacity="0"/></radialGradient>
+              <pattern id="rhombus" width="40" height="20" patternUnits="userSpaceOnUse"><path d="m0 10 20-10 20 10-20 10ZM0 10l20 10 20-10" stroke="#83dbd8" stroke-width=".58"/></pattern>
+              <mask id="soft"><rect width="300" height="172" fill="url(#fade)"/></mask>
+              <g id="disk">
+                <path d="M93 38v22c0 11 26 20 57 20s57-9 57-20V38" fill="url(#barrel)" stroke="#84d9d0" stroke-width="1.2"/>
+                <ellipse cx="150" cy="38" rx="57" ry="20" fill="url(#lid)" stroke="#98e4d0" stroke-width="1.3"/>
+                <path d="M102 54c14 9 38 11 52 11" stroke="#a0feea" stroke-opacity=".23" stroke-width="1.1" stroke-linecap="round"/>
+                <circle cx="187" cy="63" r="2.2" fill="#b1ffe7"/><circle cx="195" cy="60" r="1.9" fill="#70dac7"/>
+              </g>
+            </defs>
+            <ellipse cx="150" cy="90" rx="146" ry="82" fill="url(#shine)"/>
+            <rect width="300" height="172" fill="url(#rhombus)" mask="url(#soft)" opacity=".31"/>
+            <g stroke-linejoin="round" stroke-linecap="round">
+              <path d="m66 105 80 40a10 10 0 0 0 8 0l80-40-80-40a10 10 0 0 0-8 0Z" fill="#133c40" stroke="#58d5c1" stroke-opacity=".6"/>
+              <path d="m66 111 80 40a10 10 0 0 0 8 0l80-40" stroke="#5e9dd4" stroke-opacity=".64"/>
+              <path d="M27 93v10l28 14h32l20-10M273 84v14l-20 10h-30M75 66 51 54H31M209 60l32-16h19" stroke="#70d4cc" stroke-dasharray="4 4" opacity=".85"/>
+              <path d="m53 88 19 9 26-13m104-6 19-10 28 14" stroke="#87d9d0" stroke-width="1.5"/>
+              <g fill="#9df6dc"><circle cx="53" cy="88" r="2.6"/><circle cx="72" cy="97" r="2.7"/><circle cx="221" cy="68" r="2.7"/><circle cx="249" cy="82" r="2.6"/></g>
+              <use href="#disk" y="55"/><use href="#disk" y="27.5"/><use href="#disk"/>
+              <ellipse cx="150" cy="38" rx="47" ry="15" fill="none" stroke="#86d8ca" stroke-width=".8" opacity=".7"/>
+              <path d="m129 38 21-8 21 8-21 8Z" fill="#a2f6d7"/><path d="m141 38 9-3.5 9 3.5-9 3.5Z" fill="#347171"/>
+              <g stroke-width="1.35" stroke="#a8f4dd">
+                <path d="M20 60a4 4 0 0 1 4-4h15l8 8v21a4 4 0 0 1-4 4H24a4 4 0 0 1-4-4Z" fill="#174943"/>
+                <path d="M38 56v9h9M26 70h15M26 76h15M26 82h9"/>
+              </g>
+              <g stroke="#afd6ff" stroke-width="1.4">
+                <path d="m250 58 19-8 12 20-22 13Zm0 0 31 12M269 50l-10 33"/>
+                <g fill="#579bcc"><circle cx="269" cy="50" r="4"/><circle cx="250" cy="58" r="3.6"/><circle cx="281" cy="70" r="4"/><circle cx="259" cy="83" r="3.5"/></g>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="db"><h3>PostgreSQL <span>+ pgvector</span></h3><p>目录、版本、索引、会话摘要与任务</p></div>
+        <div class="specs">
+          <div class="spec"><svg class="icon" aria-hidden="true"><use href="#folder"/></svg><strong>原始文件</strong><span>本机磁盘</span></div>
+          <div class="spec"><svg class="icon" aria-hidden="true"><use href="#text"/></svg><strong>文本索引</strong><span>词频与原文坐标</span></div>
+          <div class="spec"><svg class="icon" aria-hidden="true"><use href="#vector"/></svg><strong>向量表</strong><code>local_embeddings</code></div>
+        </div>
+        <div class="embedding">
+          <div class="label">本机向量化 · LM Studio</div>
+          <strong>2560 <small>维</small></strong>
+          <code>text-embedding-qwen3-embedding-4b</code>
+          <p>文档片段和问题使用同一嵌入模型</p>
+        </div>
+      </section>
+
+      <section class="lane online" aria-labelledby="online">
+        <div class="lane-title">
+          <h2 id="online">在线问答</h2>
+          <span class="tag">提问时</span>
+          <small>LangGraph 编排</small>
+        </div>
+        <ol class="steps">
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#chat"/></svg></div>
+            <div><h3>新问题或继续追问 <span class="new">近 4 轮</span></h3><p>复核权限与版本，切换模型沿用近期对话</p><p>日常窗口 16K，支持自动或手动压缩</p></div>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#fork"/></svg></div>
+            <div>
+              <h3>模型判断意图 <span class="new"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg>双日期</span></h3>
+              <p>查清单 <span class="route-arrow">→</span> 去重，区分上传日与工作日</p>
+              <p>做回顾 <span class="route-arrow">→</span> 列全资料，按窗口分批阅读</p>
+              <p>看修订 <span class="route-arrow">→</span> 选定两版，逐版核对原件</p>
+            </div>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#search"/></svg></div>
+            <div>
+              <h3>查事实，双路检索</h3>
+              <p>问题在本机向量化，两路共用授权范围</p>
+              <div class="lens"><b>BM25 关键词</b>＋<b>向量余弦</b><span>每路最多 30 段</span></div>
+              <p>等权 RRF 融合去重，k = 5</p>
+              <p>按需精排，失败时保留融合顺序</p>
+            </div>
+            <i class="flow read" aria-hidden="true"><span>读取</span></i>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#check"/></svg></div>
+            <div>
+              <h3>筛选原句，分歧澄清 <span class="new"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg>可选复核</span></h3>
+              <p>查事实读前 20 段，模糊时最多 30 段</p>
+            </div>
+          </li>
+          <li class="step">
+            <div class="node"><svg class="icon" aria-hidden="true"><use href="#answer"/></svg></div>
+            <div><h3>临时归纳，核验转述与引用</h3><p>SSE 先证据后结论，支持 Markdown 定位</p><p>记录单次峰值与总用量，可转后台或取消</p></div>
+          </li>
+        </ol>
+      </section>
+    </div>
+    <figcaption>
+      <div class="note feature"><svg class="icon" aria-hidden="true"><use href="#cloud"/></svg><p title="每轮使用所选编号判读、归纳和核验。调用分别记录 Token。核验失败保留原句，服务故障不切换模型。"><b>判读与总结</b>默认 DeepSeek，可选本机 Qwen4 或百炼</p></div>
+      <div class="note"><svg class="icon" aria-hidden="true"><use href="#search"/></svg><p><b>向量未就绪</b>提示用户并保留 BM25 检索</p></div>
+      <div class="note"><svg class="icon" aria-hidden="true"><use href="#sliders"/></svg><p><b>精排独立设置</b>默认关闭，可选本机或云端</p></div>
+    </figcaption>
+  </figure>
+</main>
+</body>
+</html>
